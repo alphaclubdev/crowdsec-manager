@@ -1,6 +1,8 @@
 
 #!/usr/bin/env bash
 
+# CrowdSec Manager Installer
+
 set -e
 
 REPO="alphaclubdev/crowdsec-manager"
@@ -12,43 +14,48 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 if [[ ! -f /etc/os-release ]]; then
-    echo "Unsupported operating system."
+    echo "Cannot identify operating system."
     exit 1
 fi
 
 source /etc/os-release
 
 if [[ "$ID" != "ubuntu" ]]; then
-    echo "This installer currently supports Ubuntu only."
+    echo "This installer supports Ubuntu only."
     exit 1
 fi
 
-echo "Installing CrowdSec Manager..."
+echo "================================="
+echo "    CROWDSEC MANAGER INSTALLER"
+echo "================================="
+echo
+
+echo "[1/5] Installing required packages..."
 
 apt-get update
 apt-get install -y curl ca-certificates
 
-# Add CrowdSec repository if needed
-if ! command -v cscli >/dev/null 2>&1; then
-    curl -fsSL https://install.crowdsec.net | sh
-    apt-get update
-    apt-get install -y crowdsec
-fi
+echo
+echo "[2/5] Adding CrowdSec repository..."
 
-# Install firewall bouncer
-if command -v nft >/dev/null 2>&1; then
-    apt-get install -y crowdsec-firewall-bouncer-nftables
-else
-    apt-get install -y crowdsec-firewall-bouncer-iptables
-fi
+curl -s https://install.crowdsec.net | sh
 
-# Enable services
+echo
+echo "[3/5] Installing CrowdSec and IPTables Bouncer..."
+
+apt-get update
+apt-get install -y crowdsec crowdsec-firewall-bouncer-iptables
+
+echo
+echo "[4/5] Enabling CrowdSec services..."
+
 systemctl enable --now crowdsec
 systemctl enable --now crowdsec-firewall-bouncer
 
-# Download manager
-TMP_FILE=$(mktemp)
+echo
+echo "[5/5] Installing CrowdSec Manager..."
 
+TMP_FILE=$(mktemp)
 trap 'rm -f "$TMP_FILE"' EXIT
 
 curl -fsSL \
@@ -57,11 +64,14 @@ curl -fsSL \
 
 install -m 755 "$TMP_FILE" /usr/local/bin/csm
 
-echo ""
+echo
 echo "================================="
 echo " Installation completed!"
 echo "================================="
-echo ""
-echo "Run the manager using:"
+echo
+echo "CrowdSec: $(systemctl is-active crowdsec)"
+echo "Firewall Bouncer: $(systemctl is-active crowdsec-firewall-bouncer)"
+echo
+echo "Run CrowdSec Manager using:"
 echo "csm"
-echo ""
+echo
