@@ -62,7 +62,7 @@ echo "[1/6] Installing required packages..."
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
-apt-get install -y curl ca-certificates
+apt-get install -y curl ca-certificates python3
 
 # -----------------------------------
 # Step 2: Add CrowdSec repository
