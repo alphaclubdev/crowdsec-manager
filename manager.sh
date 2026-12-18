@@ -6,7 +6,7 @@
 
 set -uo pipefail
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 
 # -----------------------------------
 # Root and dependency checks
@@ -18,14 +18,17 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
-if ! command -v cscli >/dev/null 2>&1; then
-    echo "Error: CrowdSec is not installed."
-    exit 1
-fi
+for cmd in cscli systemctl python3; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        echo "Error: Required command not found: $cmd"
+        exit 1
+    fi
+done
 
-if ! command -v systemctl >/dev/null 2>&1; then
-    echo "Error: systemctl is not available."
-    exit 1
+if ! cscli lapi status >/dev/null 2>&1; then
+    echo "Warning: CrowdSec Local API may not be available."
+    echo "Some management operations may fail."
+    echo
 fi
 
 # -----------------------------------
@@ -36,14 +39,12 @@ if [[ -t 1 ]]; then
     RED='\033[0;31m'
     GREEN='\033[0;32m'
     YELLOW='\033[1;33m'
-    BLUE='\033[0;34m'
     CYAN='\033[0;36m'
     NC='\033[0m'
 else
     RED=''
     GREEN=''
     YELLOW=''
-    BLUE=''
     CYAN=''
     NC=''
 fi
@@ -54,7 +55,7 @@ fi
 
 pause() {
     echo
-    read -rp "Press Enter to continue..." _
+    read -r -p "Press Enter to continue..." _ || exit 0
 }
 
 header() {
@@ -92,6 +93,28 @@ show_service() {
     fi
 }
 
+validate_ip() {
+    local ip="$1"
+
+    python3 - "$ip" <<'PY'
+import ipaddress
+import sys
+
+try:
+    ipaddress.ip_address(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+
+sys.exit(0)
+PY
+}
+
+validate_duration() {
+    local duration="$1"
+
+    [[ "$duration" =~ ^[1-9][0-9]{0,5}(s|m|h)$ ]]
+}
+
 # -----------------------------------
 # 1. Service Status
 # -----------------------------------
@@ -106,7 +129,7 @@ service_status() {
     show_service crowdsec-firewall-bouncer
 
     echo
-    echo "Detailed CrowdSec status:"
+    echo "CrowdSec service details:"
     systemctl status crowdsec --no-pager || true
 
     pause
@@ -122,7 +145,7 @@ list_decisions() {
     echo "ACTIVE DECISIONS"
     echo "------------------------------------------"
 
-    cscli decisions list
+    cscli decisions list || error "Unable to retrieve decisions."
 
     pause
 }
@@ -137,7 +160,7 @@ view_alerts() {
     echo "SECURITY ALERTS"
     echo "------------------------------------------"
 
-    cscli alerts list
+    cscli alerts list || error "Unable to retrieve alerts."
 
     pause
 }
@@ -152,18 +175,18 @@ ban_ip() {
     echo "MANUAL IP BAN"
     echo "------------------------------------------"
 
-    read -rp "Enter IP address: " ip
+    read -r -p "Enter IP address: " ip || exit 0
 
-    if [[ -z "$ip" ]]; then
-        error "IP address cannot be empty."
+    if ! validate_ip "$ip"; then
+        error "Invalid IPv4 or IPv6 address."
         pause
         return
     fi
 
-    read -rp "Ban duration (e.g. 30m, 4h, 24h): " duration
+    read -r -p "Ban duration (e.g. 30m, 4h, 24h): " duration || exit 0
 
-    if [[ ! "$duration" =~ ^[1-9][0-9]*(s|m|h)$ ]]; then
-        error "Invalid duration. Use seconds, minutes or hours."
+    if ! validate_duration "$duration"; then
+        error "Invalid duration. Examples: 30s, 30m, 4h, 24h."
         pause
         return
     fi
@@ -171,9 +194,10 @@ ban_ip() {
     echo
     warning "You are about to block: $ip"
     echo "Duration: $duration"
+    warning "Make sure this is not your own management IP."
     echo
 
-    read -rp "Confirm ban? [y/N]: " confirm
+    read -r -p "Confirm ban? [y/N]: " confirm || exit 0
 
     if [[ "$confirm" != "y" && "$confirm" != "Y" ]]; then
         echo "Operation cancelled."
@@ -204,10 +228,10 @@ unban_ip() {
     echo "REMOVE IP BAN"
     echo "------------------------------------------"
 
-    read -rp "Enter IP address: " ip
+    read -r -p "Enter IP address: " ip || exit 0
 
-    if [[ -z "$ip" ]]; then
-        error "IP address cannot be empty."
+    if ! validate_ip "$ip"; then
+        error "Invalid IPv4 or IPv6 address."
         pause
         return
     fi
@@ -216,7 +240,7 @@ unban_ip() {
     warning "This will remove active decisions for: $ip"
     echo
 
-    read -rp "Confirm removal? [y/N]: " confirm
+    read -r -p "Confirm removal? [y/N]: " confirm || exit 0
 
     if [[ "$confirm" != "y" && "$confirm" != "Y" ]]; then
         echo "Operation cancelled."
@@ -247,13 +271,13 @@ bouncer_status() {
 
     echo
     echo "Registered Bouncers:"
-    cscli bouncers list
+    cscli bouncers list || error "Unable to retrieve bouncers."
 
     pause
 }
 
 # -----------------------------------
-# 7. SSH Acquisition Metrics
+# 7. SSH Protection Status
 # -----------------------------------
 
 ssh_status() {
@@ -263,24 +287,44 @@ ssh_status() {
     echo "------------------------------------------"
 
     echo "Installed SSH Collection:"
-    cscli collections list | grep -F "crowdsecurity/sshd" \
-        || warning "SSH collection was not found."
+    if cscli collections list | grep -Fq "crowdsecurity/sshd"; then
+        success "crowdsecurity/sshd is installed."
+    else
+        warning "SSH collection was not found."
+    fi
 
     echo
-    echo "SSH log acquisition metrics:"
-    cscli metrics show acquisition
+    echo "SSH acquisition configuration:"
+
+    if [[ -f /etc/crowdsec/acquis.d/sshd.yaml ]]; then
+        echo "Found: /etc/crowdsec/acquis.d/sshd.yaml"
+    elif grep -RqsF "/var/log/auth.log" \
+        /etc/crowdsec/acquis.yaml \
+        /etc/crowdsec/acquis.d 2>/dev/null; then
+        echo "An auth.log acquisition entry was found."
+    else
+        warning "No auth.log acquisition entry was found."
+    fi
+
+    echo
+    echo "Acquisition metrics (all log sources):"
+    cscli metrics show acquisition || error "Unable to retrieve acquisition metrics."
+
+    echo
+    echo "Note: Acquisition metrics include all configured log sources,"
+    echo "not only SSH."
 
     pause
 }
 
 # -----------------------------------
-# 8. Update CrowdSec Hub
+# 8. Update CrowdSec Hub Index
 # -----------------------------------
 
 update_hub() {
     header
 
-    echo "UPDATE CROWDSEC HUB"
+    echo "UPDATE CROWDSEC HUB INDEX"
     echo "------------------------------------------"
 
     if cscli hub update; then
@@ -340,7 +384,8 @@ view_logs() {
     echo "CROWDSEC LOGS"
     echo "------------------------------------------"
 
-    journalctl -u crowdsec -n 50 --no-pager
+    journalctl -u crowdsec -n 50 --no-pager || \
+        error "Unable to retrieve CrowdSec logs."
 
     pause
 }
@@ -362,7 +407,7 @@ while true; do
     echo " 5) Unban an IP"
     echo " 6) Bouncer Status"
     echo " 7) SSH Protection Status"
-    echo " 8) Update CrowdSec Hub"
+    echo " 8) Update CrowdSec Hub Index"
     echo " 9) Restart CrowdSec"
     echo "10) Restart Firewall Bouncer"
     echo "11) View CrowdSec Logs"
@@ -371,7 +416,7 @@ while true; do
     echo
     echo "------------------------------------------"
 
-    read -rp "Select an option: " choice
+    read -r -p "Select an option: " choice || exit 0
 
     case "$choice" in
         1) service_status ;;
