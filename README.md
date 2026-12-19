@@ -1,13 +1,12 @@
-
 # CrowdSec Manager
 
-**A simple command-line management tool for CrowdSec.**
+**A lightweight command-line management tool for CrowdSec.**
 
-CrowdSec Manager (`csm`) is a lightweight Bash-based CLI tool designed to simplify the management of the CrowdSec security engine on Ubuntu servers.
+CrowdSec Manager (`csm`) is a Bash-based interactive management tool designed to simplify common CrowdSec administration tasks on Ubuntu servers.
 
-It provides an interactive menu for monitoring CrowdSec services, viewing security alerts, managing IP decisions, checking SSH protection, and controlling the Firewall Bouncer.
+It provides security reports, IP and protection management, system monitoring, CrowdSec maintenance, and application information through a structured command-line interface.
 
-[English](#english) | [فارسی](#فارسی)
+[English Documentation](#english) | [مستندات فارسی](#persian)
 
 ---
 
@@ -16,41 +15,84 @@ It provides an interactive menu for monitoring CrowdSec services, viewing securi
 
 ## Overview
 
-CrowdSec Manager is designed to make common CrowdSec management tasks easier through a simple, interactive command-line interface.
+CrowdSec Manager provides a centralized command-line interface for managing and monitoring selected CrowdSec operations.
 
-Instead of remembering multiple `cscli` and `systemctl` commands, administrators can use the `csm` command to access the main management functions from one menu.
+The application is organized into five main sections:
+
+1. Security Reports
+2. IP & Protection Management
+3. System Monitoring
+4. CrowdSec Maintenance
+5. Settings & Information
+
+It uses the official CrowdSec CLI (`cscli`) and system utilities to perform its operations.
 
 ## Features
 
-- **Service Status:** Check CrowdSec and Firewall Bouncer service status.
-- **List Banned IPs:** View active CrowdSec decisions.
-- **Security Alerts:** Review detected security alerts.
+### 1. Security Reports
+
+Provides access to security reports and alert analysis.
+
+- **Security Overview:** View a summary of security activity.
+- **Attacker IP List:** Review IP addresses identified in security events, including their associated information and ban status.
+- **Detailed Alert Inspection:** Inspect individual CrowdSec security alerts in detail.
+
+### 2. IP & Protection Management
+
+Provides tools for managing IP decisions and checking protection status.
+
+- **List Banned IPs:** Display active CrowdSec decisions.
+- **View Security Alerts:** Display CrowdSec security alerts.
 - **Ban an IP:** Manually block an IPv4 or IPv6 address for a specified duration.
-- **Unban an IP:** Remove active decisions for a specified IP address.
+- **Unban an IP:** Remove active decisions associated with an IP address.
 - **Bouncer Status:** Check the Firewall Bouncer service and registered bouncers.
-- **SSH Protection Status:** Check the SSH detection collection and log acquisition configuration.
-- **Update CrowdSec Hub:** Refresh the CrowdSec Hub index.
-- **Restart CrowdSec:** Restart the CrowdSec service.
-- **Restart Firewall Bouncer:** Restart the firewall integration service.
-- **View Logs:** Display recent CrowdSec service logs.
+
+### 3. System Monitoring
+
+Provides information about the current state of CrowdSec services and SSH protection.
+
+- **Service Status:** Check CrowdSec and Firewall Bouncer service status.
+- **SSH Protection Status:** Check the SSH detection collection, acquisition configuration, and acquisition metrics.
+- **View CrowdSec Logs:** Display the latest 50 CrowdSec service log entries.
+
+### 4. CrowdSec Maintenance
+
+Provides selected maintenance operations.
+
+- **Update CrowdSec Hub Index:** Update the CrowdSec Hub index.
+- **Restart CrowdSec:** Restart the CrowdSec service and verify its active status.
+- **Restart Firewall Bouncer:** Restart the Firewall Bouncer service and verify its active status.
+
+### 5. Settings & Information
+
+Displays application and dependency information.
+
+- Application version
+- GitHub repository
+- Loaded Security Reports module status
+- Required dependency availability
+- Optional dependency availability
 
 ## Requirements
 
 - Ubuntu 22.04 LTS or Ubuntu 24.04 LTS
-- Root or sudo access
+- Root privileges
 - Internet connection during installation
 
-The installer installs the following dependencies and components:
+### Required Dependencies
 
-- Python 3
-- curl
-- ca-certificates
-- CrowdSec
-- CrowdSec Firewall Bouncer for IPTables
+- `cscli`
+- `systemctl`
+- `python3`
+
+### Optional Dependencies
+
+- `grep`
+- `journalctl`
+
+The installer installs the required packages and CrowdSec components.
 
 ## Installation
-
-The recommended installation method is to use the official installation script.
 
 Run the following command on your Ubuntu server:
 
@@ -60,18 +102,27 @@ curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/
 
 The installer performs the following operations:
 
-1. Checks root privileges and the supported Ubuntu version.
-2. Updates the package index and installs required dependencies.
+1. Checks root privileges and supported Ubuntu versions.
+2. Updates package indexes and installs required packages.
 3. Adds the official CrowdSec repository.
 4. Installs CrowdSec and the IPTables Firewall Bouncer.
-5. Installs the `crowdsecurity/sshd` collection.
-6. Configures SSH log acquisition when `/var/log/auth.log` is available and no existing configuration is detected.
-7. Enables and starts CrowdSec and the Firewall Bouncer.
+5. Updates the CrowdSec Hub and installs the `crowdsecurity/sshd` collection.
+6. Checks SSH log acquisition configuration and creates an acquisition file when necessary.
+7. Enables and starts CrowdSec and Firewall Bouncer services.
 8. Downloads and validates `manager.sh` and `security.sh`.
-9. Installs both application files in `/usr/local/lib/crowdsec-manager/`.
-10. Creates the `csm` command launcher in `/usr/local/bin/`.
+9. Installs the application files in:
 
-After installation, the `csm` command will be available.
+```text
+/usr/local/lib/crowdsec-manager/
+```
+
+10. Creates the `csm` command launcher in:
+
+```text
+/usr/local/bin/csm
+```
+
+After successful installation, CrowdSec Manager is available through the `csm` command.
 
 ## Launching CrowdSec Manager
 
@@ -81,36 +132,105 @@ Run:
 sudo csm
 ```
 
-The application requires root privileges to perform management operations.
+Root privileges are required.
 
 ## Main Menu
 
-CrowdSec Manager provides the following options:
+The main menu contains five management sections:
 
-| Option | Function |
-|---|---|
-| 1 | Service Status |
-| 2 | List Banned IPs |
-| 3 | View Security Alerts |
-| 4 | Ban an IP |
-| 5 | Unban an IP |
-| 6 | Bouncer Status |
-| 7 | SSH Protection Status |
-| 8 | Update CrowdSec Hub Index |
-| 9 | Restart CrowdSec |
-| 10 | Restart Firewall Bouncer |
-| 11 | View CrowdSec Logs |
-| 0 | Exit |
+```text
+==========================================
+             CROWDSEC MANAGER
+==========================================
+
+ Version: 1.0.0-beta.1
+
+ 1) Security Reports
+ 2) IP & Protection Management
+ 3) System Monitoring
+ 4) CrowdSec Maintenance
+ 5) Settings & Information
+
+ 0) Exit
+```
+
+### Security Reports Menu
+
+```text
+==========================================
+             SECURITY REPORTS
+==========================================
+
+ 1) Security Overview
+ 2) Attacker IP List
+ 3) Detailed Alert Inspection
+
+ 0) Back to Main Menu
+```
+
+### IP & Protection Management Menu
+
+```text
+==========================================
+          IP & PROTECTION MANAGEMENT
+==========================================
+
+ 1) List Banned IPs
+ 2) View Security Alerts
+ 3) Ban an IP
+ 4) Unban an IP
+ 5) Bouncer Status
+
+ 0) Back to Main Menu
+```
+
+### System Monitoring Menu
+
+```text
+==========================================
+             SYSTEM MONITORING
+==========================================
+
+ 1) Service Status
+ 2) SSH Protection Status
+ 3) View CrowdSec Logs
+
+ 0) Back to Main Menu
+```
+
+### CrowdSec Maintenance Menu
+
+```text
+==========================================
+             CROWDSEC MAINTENANCE
+==========================================
+
+ 1) Update CrowdSec Hub Index
+ 2) Restart CrowdSec
+ 3) Restart Firewall Bouncer
+
+ 0) Back to Main Menu
+```
+
+### Settings & Information
+
+This section displays:
+
+- Current application version
+- GitHub repository
+- Security Reports module availability
+- Required dependencies
+- Optional dependencies
+
+It also provides an option to return to the main menu.
 
 ## Managing IP Addresses
 
-### Ban an IP Address
+### Ban an IP
 
-Select:
+Navigate to:
 
-```text
-4) Ban an IP
-```
+`IP & Protection Management` → `Ban an IP`
 
 Enter the IP address and the desired ban duration.
 
@@ -129,35 +249,33 @@ Supported duration units:
 - `m` — Minutes
 - `h` — Hours
 
-The tool validates IPv4 and IPv6 addresses and checks the duration format before proceeding.
+The application validates IPv4 and IPv6 addresses and checks the duration format before requesting confirmation.
 
-A confirmation is required before the IP address is blocked.
+After confirmation, the application executes the corresponding CrowdSec decision command.
 
-**Important:** Never block your own server management IP address. Doing so may interrupt your SSH connection and prevent further remote access.
+**Important:** Make sure you do not block your own server management IP. Blocking it may interrupt your SSH connection.
 
-### Unban an IP Address
+### Unban an IP
 
-Select:
+Navigate to:
 
-```text
-5) Unban an IP
-```
+`IP & Protection Management` → `Unban an IP`
 
 Enter the IP address and confirm the operation.
 
-CrowdSec Manager will request removal of active decisions associated with that IP.
+CrowdSec Manager requests the removal of active decisions associated with that IP address.
 
 ## SSH Protection
 
-CrowdSec Manager installs the official CrowdSec SSH detection collection:
+CrowdSec Manager checks the installation of the following collection:
 
-```bash
+```text
 crowdsecurity/sshd
 ```
 
-The installer also checks whether `/var/log/auth.log` exists.
+The installer checks whether `/var/log/auth.log` exists.
 
-If it does, and no existing SSH acquisition configuration is detected, the installer creates:
+If it exists and no existing SSH acquisition configuration is detected, the installer creates:
 
 ```text
 /etc/crowdsec/acquis.d/sshd.yaml
@@ -172,47 +290,47 @@ labels:
   type: syslog
 ```
 
-### Verify SSH Log Acquisition
+### Checking SSH Protection
 
-Run:
+Navigate to:
+
+`System Monitoring` → `SSH Protection Status`
+
+This section checks:
+
+- Whether the `crowdsecurity/sshd` collection is installed.
+- Whether an SSH acquisition configuration is found.
+- CrowdSec acquisition metrics.
+
+You can also run:
 
 ```bash
 sudo cscli metrics show acquisition
 ```
 
-You can also select:
+**Note:** Acquisition metrics include all configured log sources, not only SSH.
 
-```text
-7) SSH Protection Status
-```
-
-from the manager menu.
-
-**Note:** SSH protection requires both the appropriate detection collection and correctly configured log acquisition. The presence of the collection alone does not guarantee that SSH logs are being processed.
-
-If `/var/log/auth.log` is unavailable, manual log acquisition configuration may be required. The acquisition metrics displayed by CrowdSec include all configured log sources, not exclusively SSH.
+If `/var/log/auth.log` is unavailable, manual acquisition configuration may be required.
 
 ## Firewall Bouncer
 
-CrowdSec Firewall Bouncer connects CrowdSec decisions to the server firewall.
+CrowdSec Firewall Bouncer applies CrowdSec decisions through the server firewall.
 
-When CrowdSec makes a blocking decision, the Bouncer is responsible for applying that decision through the firewall integration.
+CrowdSec Manager provides the following Bouncer operations:
 
-Check its status from the manager:
+- Check Firewall Bouncer service status.
+- Display registered Bouncers.
+- Restart the Firewall Bouncer service.
 
-```text
-6) Bouncer Status
-```
+You can access these options through:
 
-To restart it:
+`IP & Protection Management` → `Bouncer Status`
 
-```text
-10) Restart Firewall Bouncer
-```
+and:
 
-The installer currently installs the IPTables Bouncer package.
+`CrowdSec Maintenance` → `Restart Firewall Bouncer`
 
-**Warning:** Firewall Bouncer installation and operation affect firewall rules. Make sure you have an alternative access method before making firewall-related changes on a remote server.
+**Warning:** Firewall-related operations may affect remote server connectivity. Use caution when managing firewall services over SSH.
 
 ## Useful Commands
 
@@ -240,7 +358,7 @@ List security alerts:
 sudo cscli alerts list
 ```
 
-List registered bouncers:
+List registered Bouncers:
 
 ```bash
 sudo cscli bouncers list
@@ -258,6 +376,12 @@ View recent CrowdSec logs:
 sudo journalctl -u crowdsec -n 50 --no-pager
 ```
 
+Check Local API connectivity:
+
+```bash
+sudo cscli lapi status
+```
+
 ## Uninstallation
 
 To remove CrowdSec Manager, run:
@@ -266,16 +390,16 @@ To remove CrowdSec Manager, run:
 curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/uninstall.sh | sudo bash
 ```
 
-The uninstaller asks for confirmation before removing the manager.
+The uninstaller asks for confirmation before removing the application.
 
-**Important:** Uninstallation removes only CrowdSec Manager files:
+It removes only the CrowdSec Manager files:
 
 ```text
 /usr/local/bin/csm
 /usr/local/lib/crowdsec-manager/
 ```
 
-It does not uninstall or modify:
+The following components are not removed or modified:
 
 - CrowdSec
 - CrowdSec Firewall Bouncer
@@ -283,7 +407,7 @@ It does not uninstall or modify:
 - CrowdSec decisions and alerts
 - Firewall rules
 
-CrowdSec and its Firewall Bouncer remain installed.
+CrowdSec and Firewall Bouncer remain installed.
 
 ## Project Structure
 
@@ -302,7 +426,7 @@ crowdsec-manager/
 |---|---|
 | `install.sh` | Installs CrowdSec, Firewall Bouncer, and CrowdSec Manager |
 | `manager.sh` | Main interactive management application |
-| `security.sh` | Security reports and IP protection management functions |
+| `security.sh` | Security reports and alert inspection functions |
 | `uninstall.sh` | Removes CrowdSec Manager only |
 | `README.md` | Project documentation |
 | `TODO.md` | Project task list |
@@ -313,9 +437,9 @@ crowdsec-manager/
 - Always review IP addresses before banning them.
 - Avoid blocking your own management IP.
 - Make sure SSH log acquisition is configured correctly.
-- Verify that CrowdSec and the Firewall Bouncer are running.
+- Verify that CrowdSec and Firewall Bouncer services are running.
 - Keep CrowdSec and its Hub components updated.
-- Test firewall-related changes carefully, especially on remote servers.
+- Use caution when restarting firewall-related services on remote servers.
 
 ## License
 
@@ -325,110 +449,245 @@ This project is distributed under the MIT License. See the `LICENSE` file for de
 
 CrowdSec Manager is an independent community project and is not an official CrowdSec product.
 
-CrowdSec Manager provides a convenient interface for selected CrowdSec operations. It does not replace proper server security practices, firewall configuration, monitoring, or regular maintenance.
+It provides a simplified interface for selected CrowdSec operations. It does not replace proper server security practices, firewall configuration, monitoring, or regular maintenance.
 
 ---
 
-<a name="فارسی"></a>
+<a name="persian"></a>
 # مستندات فارسی
 
 ## معرفی پروژه
 
-**CrowdSec Manager** یک ابزار خط فرمان سبک و ساده است که با زبان Bash توسعه داده شده و مدیریت موتور امنیتی CrowdSec را در سرورهای Ubuntu آسان‌تر می‌کند.
+**CrowdSec Manager** یک ابزار مدیریتی مبتنی بر Bash است که با هدف ساده‌تر کردن مدیریت و نظارت بر CrowdSec در سرورهای Ubuntu توسعه داده شده است.
 
-این ابزار با ارائه یک منوی تعاملی، امکان مشاهده وضعیت سرویس‌ها، بررسی هشدارهای امنیتی، مدیریت IPهای مسدودشده، بررسی محافظت SSH و کنترل Firewall Bouncer را فراهم می‌کند.
+این ابزار با ارائه یک محیط تعاملی در خط فرمان، امکان مشاهده گزارش‌های امنیتی، مدیریت IPها، بررسی وضعیت سرویس‌ها، نگهداری CrowdSec و مشاهده اطلاعات برنامه را فراهم می‌کند.
 
-هدف پروژه این است که مدیر سرور بتواند بدون نیاز به حفظ کردن تعداد زیادی دستور، عملیات رایج CrowdSec را از طریق یک منوی ساده انجام دهد.
+ساختار برنامه شامل پنج بخش اصلی است:
+
+1. گزارش‌های امنیتی
+2. مدیریت IP و محافظت
+3. نظارت بر سیستم
+4. نگهداری CrowdSec
+5. تنظیمات و اطلاعات
 
 ## قابلیت‌ها
 
-- **وضعیت سرویس‌ها:** مشاهده وضعیت CrowdSec و Firewall Bouncer.
-- **مشاهده IPهای مسدودشده:** نمایش تصمیم‌های فعال CrowdSec.
-- **هشدارهای امنیتی:** مشاهده هشدارهای شناسایی‌شده.
-- **مسدودسازی IP:** مسدود کردن دستی آدرس‌های IPv4 و IPv6 برای مدت مشخص.
-- **رفع مسدودی IP:** حذف تصمیم‌های فعال مربوط به یک IP.
-- **وضعیت Bouncer:** بررسی سرویس Firewall Bouncer و Bouncerهای ثبت‌شده.
-- **وضعیت محافظت SSH:** بررسی نصب مجموعه تشخیص SSH و تنظیمات دریافت لاگ.
-- **به‌روزرسانی CrowdSec Hub:** به‌روزرسانی فهرست Hub.
-- **راه‌اندازی مجدد CrowdSec:** Restart سرویس CrowdSec.
-- **راه‌اندازی مجدد Firewall Bouncer:** Restart سرویس Bouncer.
-- **مشاهده لاگ‌ها:** نمایش آخرین لاگ‌های سرویس CrowdSec.
+### ۱. گزارش‌های امنیتی (Security Reports)
+
+این بخش برای بررسی گزارش‌ها و فعالیت‌های امنیتی CrowdSec طراحی شده است.
+
+- **Security Overview:** مشاهده نمای کلی و خلاصه فعالیت‌های امنیتی.
+- **Attacker IP List:** مشاهده فهرست IPهای شناسایی‌شده در رویدادهای امنیتی، همراه با اطلاعات مرتبط و وضعیت مسدودی.
+- **Detailed Alert Inspection:** بررسی جزئیات هشدارهای امنیتی CrowdSec.
+
+### ۲. مدیریت IP و محافظت (IP & Protection Management)
+
+این بخش ابزارهای مدیریت تصمیم‌های مسدودسازی و بررسی وضعیت محافظت را در اختیار کاربر قرار می‌دهد.
+
+- **List Banned IPs:** مشاهده تصمیم‌های فعال CrowdSec.
+- **View Security Alerts:** مشاهده هشدارهای امنیتی.
+- **Ban an IP:** مسدودسازی دستی آدرس IPv4 یا IPv6 برای مدت مشخص.
+- **Unban an IP:** حذف تصمیم‌های فعال مربوط به یک آدرس IP.
+- **Bouncer Status:** بررسی وضعیت سرویس Firewall Bouncer و Bouncerهای ثبت‌شده.
+
+### ۳. نظارت بر سیستم (System Monitoring)
+
+این بخش برای بررسی وضعیت سرویس‌ها و محافظت SSH استفاده می‌شود.
+
+- **Service Status:** مشاهده وضعیت CrowdSec و Firewall Bouncer.
+- **SSH Protection Status:** بررسی مجموعه تشخیص SSH، تنظیمات دریافت لاگ و آمار Acquisition.
+- **View CrowdSec Logs:** نمایش ۵۰ لاگ آخر سرویس CrowdSec.
+
+### ۴. نگهداری CrowdSec (CrowdSec Maintenance)
+
+این بخش شامل عملیات نگهداری انتخاب‌شده برای CrowdSec است.
+
+- **Update CrowdSec Hub Index:** به‌روزرسانی فهرست CrowdSec Hub.
+- **Restart CrowdSec:** راه‌اندازی مجدد سرویس CrowdSec و بررسی فعال بودن آن.
+- **Restart Firewall Bouncer:** راه‌اندازی مجدد Firewall Bouncer و بررسی وضعیت سرویس.
+
+### ۵. تنظیمات و اطلاعات (Settings & Information)
+
+در این بخش اطلاعات برنامه و وابستگی‌های آن نمایش داده می‌شود:
+
+- نسخه فعلی برنامه
+- آدرس مخزن GitHub
+- وضعیت بارگذاری ماژول Security Reports
+- وضعیت وابستگی‌های ضروری
+- وضعیت وابستگی‌های اختیاری
 
 ## پیش‌نیازها
 
 - Ubuntu 22.04 LTS یا Ubuntu 24.04 LTS
-- دسترسی Root یا sudo
+- دسترسی Root
 - اتصال اینترنت هنگام نصب
 
-اسکریپت نصب، وابستگی‌ها و اجزای زیر را نصب می‌کند:
+### وابستگی‌های ضروری
 
-- Python 3
-- curl
-- ca-certificates
-- CrowdSec
-- CrowdSec Firewall Bouncer for IPTables
+- `cscli`
+- `systemctl`
+- `python3`
+
+### وابستگی‌های اختیاری
+
+- `grep`
+- `journalctl`
+
+اسکریپت نصب، بسته‌های موردنیاز و اجزای CrowdSec را نصب می‌کند.
 
 ## نصب
 
-برای نصب، کافی است دستور زیر را در ترمینال سرور Ubuntu اجرا کنید:
+برای نصب برنامه، دستور زیر را در ترمینال سرور Ubuntu اجرا کنید:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/install.sh | sudo bash
 ```
 
-اسکریپت نصب به‌ترتیب اقدامات زیر را انجام می‌دهد:
+اسکریپت نصب مراحل زیر را انجام می‌دهد:
 
-1. بررسی دسترسی Root و نسخه سیستم‌عامل.
-2. به‌روزرسانی فهرست بسته‌ها و نصب وابستگی‌های موردنیاز.
-3. اضافه کردن مخزن رسمی CrowdSec.
-4. نصب CrowdSec و Firewall Bouncer مخصوص IPTables.
-5. نصب مجموعه تشخیص حملات SSH با نام `crowdsecurity/sshd`.
-6. بررسی وجود فایل لاگ SSH در مسیر `/var/log/auth.log` و ایجاد تنظیمات دریافت لاگ در صورت نیاز.
-7. فعال‌سازی و اجرای سرویس‌های CrowdSec و Firewall Bouncer.
-8. دانلود و بررسی صحت فایل‌های `manager.sh` و `security.sh`.
-9. نصب هر دو فایل برنامه در مسیر `/usr/local/lib/crowdsec-manager/`.
-10. ایجاد فرمان اجرایی `csm` در مسیر `/usr/local/bin/`.
+۱. بررسی دسترسی Root و نسخه پشتیبانی‌شده Ubuntu.
 
-پس از پایان نصب، دستور `csm` در دسترس خواهد بود.
+۲. به‌روزرسانی فهرست بسته‌ها و نصب وابستگی‌های موردنیاز.
+
+۳. اضافه کردن مخزن رسمی CrowdSec.
+
+۴. نصب CrowdSec و Firewall Bouncer مخصوص IPTables.
+
+۵. به‌روزرسانی CrowdSec Hub و نصب مجموعه تشخیص SSH با نام `crowdsecurity/sshd`.
+
+۶. بررسی تنظیمات دریافت لاگ SSH و ایجاد فایل Acquisition در صورت نیاز.
+
+۷. فعال‌سازی و اجرای سرویس‌های CrowdSec و Firewall Bouncer.
+
+۸. دانلود و بررسی صحت فایل‌های `manager.sh` و `security.sh`.
+
+۹. نصب فایل‌های برنامه در مسیر زیر:
+
+```text
+/usr/local/lib/crowdsec-manager/
+```
+
+۱۰. ایجاد فرمان اجرایی `csm` در مسیر زیر:
+
+```text
+/usr/local/bin/csm
+```
+
+پس از نصب موفق، برنامه از طریق دستور `csm` قابل اجرا خواهد بود.
 
 ## اجرای برنامه
 
-برای اجرای ابزار، دستور زیر را وارد کنید:
+برای اجرای CrowdSec Manager دستور زیر را وارد کنید:
 
 ```bash
 sudo csm
 ```
 
-اجرای برنامه به دسترسی Root نیاز دارد؛ زیرا برخی عملیات مدیریتی مستقیماً روی سرویس‌ها و تنظیمات امنیتی سرور تأثیر می‌گذارند.
+اجرای برنامه به دسترسی Root نیاز دارد.
 
-## منوی اصلی
+## منوی اصلی (Main Menu)
 
-پس از اجرای دستور `csm`، منوی زیر در اختیار شما قرار می‌گیرد:
+منوی اصلی برنامه شامل پنج بخش مدیریتی است:
 
-| گزینه | عملکرد |
-|---|---|
-| 1 | مشاهده وضعیت سرویس‌ها |
-| 2 | مشاهده IPهای مسدودشده |
-| 3 | مشاهده هشدارهای امنیتی |
-| 4 | مسدودسازی یک IP |
-| 5 | رفع مسدودی یک IP |
-| 6 | مشاهده وضعیت Bouncer |
-| 7 | بررسی وضعیت محافظت SSH |
-| 8 | به‌روزرسانی CrowdSec Hub |
-| 9 | راه‌اندازی مجدد CrowdSec |
-| 10 | راه‌اندازی مجدد Firewall Bouncer |
-| 11 | مشاهده لاگ‌های CrowdSec |
-| 0 | خروج از برنامه |
+```text
+==========================================
+             CROWDSEC MANAGER
+==========================================
+
+ Version: 1.0.0-beta.1
+
+ 1) Security Reports
+ 2) IP & Protection Management
+ 3) System Monitoring
+ 4) CrowdSec Maintenance
+ 5) Settings & Information
+
+ 0) Exit
+```
+
+### منوی گزارش‌های امنیتی (Security Reports)
+
+```text
+==========================================
+             SECURITY REPORTS
+==========================================
+
+ 1) Security Overview
+ 2) Attacker IP List
+ 3) Detailed Alert Inspection
+
+ 0) Back to Main Menu
+```
+
+این بخش برای مشاهده نمای کلی وضعیت امنیتی، بررسی IPهای مهاجم و مشاهده جزئیات هشدارهای CrowdSec استفاده می‌شود.
+
+### منوی مدیریت IP و محافظت (IP & Protection Management)
+
+```text
+==========================================
+          IP & PROTECTION MANAGEMENT
+==========================================
+
+ 1) List Banned IPs
+ 2) View Security Alerts
+ 3) Ban an IP
+ 4) Unban an IP
+ 5) Bouncer Status
+
+ 0) Back to Main Menu
+```
+
+در این بخش می‌توانید تصمیم‌های فعال، هشدارهای امنیتی و وضعیت Bouncer را بررسی کنید و در صورت نیاز IPها را به‌صورت دستی مسدود یا از حالت مسدودی خارج کنید.
+
+### منوی نظارت بر سیستم (System Monitoring)
+
+```text
+==========================================
+             SYSTEM MONITORING
+==========================================
+
+ 1) Service Status
+ 2) SSH Protection Status
+ 3) View CrowdSec Logs
+
+ 0) Back to Main Menu
+```
+
+این بخش برای بررسی وضعیت سرویس‌ها، محافظت SSH و مشاهده لاگ‌های CrowdSec در نظر گرفته شده است.
+
+### منوی نگهداری CrowdSec (CrowdSec Maintenance)
+
+```text
+==========================================
+             CROWDSEC MAINTENANCE
+==========================================
+
+ 1) Update CrowdSec Hub Index
+ 2) Restart CrowdSec
+ 3) Restart Firewall Bouncer
+
+ 0) Back to Main Menu
+```
+
+از این بخش برای به‌روزرسانی فهرست Hub و راه‌اندازی مجدد سرویس‌های CrowdSec و Firewall Bouncer استفاده می‌شود.
+
+### تنظیمات و اطلاعات (Settings & Information)
+
+این بخش اطلاعات زیر را نمایش می‌دهد:
+
+- نسخه برنامه
+- آدرس مخزن GitHub
+- وضعیت ماژول Security Reports
+- وضعیت وابستگی‌های ضروری
+- وضعیت وابستگی‌های اختیاری
 
 ## مدیریت IPها
 
-### مسدود کردن IP
+### مسدود کردن IP (Ban an IP)
 
-برای مسدود کردن یک آدرس IP، گزینه زیر را انتخاب کنید:
+برای مسدود کردن یک آدرس IP، وارد مسیر زیر شوید:
 
-```text
-4) Ban an IP
-```
+`IP & Protection Management` ← `Ban an IP`
 
 سپس آدرس IP و مدت زمان مسدودسازی را وارد کنید.
 
@@ -447,19 +706,17 @@ sudo csm
 - `m` — دقیقه
 - `h` — ساعت
 
-برنامه قبل از اجرای عملیات، معتبر بودن آدرس IPv4 یا IPv6 و قالب مدت زمان را بررسی می‌کند.
+برنامه پیش از اجرای عملیات، معتبر بودن آدرس IPv4 یا IPv6 و قالب مدت زمان را بررسی می‌کند.
 
-در پایان نیز برای جلوگیری از مسدودسازی اشتباهی، تأیید نهایی از کاربر گرفته می‌شود.
+پس از نمایش اطلاعات، تأیید نهایی کاربر دریافت می‌شود و سپس درخواست مسدودسازی به CrowdSec ارسال خواهد شد.
 
-**هشدار مهم:** هرگز IP مربوط به اتصال مدیریتی خود به سرور را مسدود نکنید. این کار ممکن است اتصال SSH شما را قطع کند و دسترسی از راه دور به سرور را از بین ببرد.
+**هشدار مهم:** از مسدود کردن IP مربوط به اتصال مدیریتی خود به سرور خودداری کنید؛ زیرا ممکن است اتصال SSH شما قطع شود.
 
-### رفع مسدودی IP
+### رفع مسدودی IP (Unban an IP)
 
-برای حذف مسدودی یک آدرس IP، گزینه زیر را انتخاب کنید:
+برای رفع مسدودی یک IP وارد مسیر زیر شوید:
 
-```text
-5) Unban an IP
-```
+`IP & Protection Management` ← `Unban an IP`
 
 آدرس IP موردنظر را وارد کرده و عملیات را تأیید کنید.
 
@@ -467,25 +724,25 @@ sudo csm
 
 ## محافظت از SSH
 
-CrowdSec Manager مجموعه تشخیص حملات SSH را نصب می‌کند:
+CrowdSec Manager نصب مجموعه تشخیص SSH زیر را بررسی می‌کند:
 
-```bash
+```text
 crowdsecurity/sshd
 ```
 
-همچنین وجود فایل لاگ زیر بررسی می‌شود:
+اسکریپت نصب همچنین وجود فایل لاگ زیر را بررسی می‌کند:
 
 ```text
 /var/log/auth.log
 ```
 
-اگر این فایل وجود داشته باشد و تنظیمات دریافت لاگ SSH از قبل تعریف نشده باشد، فایل زیر ایجاد می‌شود:
+اگر فایل وجود داشته باشد و تنظیمات دریافت لاگ SSH از قبل تعریف نشده باشد، فایل زیر ایجاد می‌شود:
 
 ```text
 /etc/crowdsec/acquis.d/sshd.yaml
 ```
 
-محتوای این فایل به شکل زیر است:
+نمونه محتوای فایل:
 
 ```yaml
 filenames:
@@ -494,47 +751,49 @@ labels:
   type: syslog
 ```
 
-### بررسی دریافت لاگ‌های SSH
+### بررسی وضعیت محافظت SSH
 
-برای بررسی وضعیت دریافت لاگ‌ها می‌توانید دستور زیر را اجرا کنید:
+از منوی اصلی وارد مسیر زیر شوید:
+
+`System Monitoring` ← `SSH Protection Status`
+
+در این بخش موارد زیر بررسی می‌شوند:
+
+- نصب بودن مجموعه `crowdsecurity/sshd`
+- وجود تنظیمات دریافت لاگ SSH
+- آمار دریافت و پردازش لاگ‌ها در CrowdSec
+
+همچنین می‌توانید دستور زیر را اجرا کنید:
 
 ```bash
 sudo cscli metrics show acquisition
 ```
 
-همچنین می‌توانید از منوی برنامه گزینه زیر را انتخاب کنید:
+**نکته:** آمار Acquisition شامل تمام منابع لاگ تنظیم‌شده در CrowdSec است و فقط به SSH محدود نمی‌شود.
 
-```text
-7) SSH Protection Status
-```
-
-**نکته مهم:** برای فعال بودن واقعی تشخیص حملات SSH، نصب مجموعه تشخیص به‌تنهایی کافی نیست. لاگ‌های SSH نیز باید به‌درستی در اختیار CrowdSec قرار بگیرند و پردازش شوند.
-
-اگر فایل `/var/log/auth.log` وجود نداشته باشد، ممکن است لازم باشد تنظیمات دریافت لاگ به‌صورت دستی انجام شود.
-
-همچنین آمار Acquisition نمایش‌داده‌شده شامل تمام منابع لاگ تنظیم‌شده در CrowdSec است و مختص SSH نیست.
+اگر فایل `/var/log/auth.log` وجود نداشته باشد، ممکن است تنظیمات دریافت لاگ نیازمند پیکربندی دستی باشد.
 
 ## Firewall Bouncer
 
-CrowdSec Firewall Bouncer ارتباط بین تصمیم‌های امنیتی CrowdSec و فایروال سرور را برقرار می‌کند.
+CrowdSec Firewall Bouncer وظیفه اعمال تصمیم‌های CrowdSec از طریق فایروال سرور را بر عهده دارد.
 
-به این ترتیب، زمانی که CrowdSec تصمیم به مسدود کردن یک آدرس IP می‌گیرد، Bouncer مسئول اعمال این تصمیم از طریق فایروال است.
+CrowdSec Manager امکانات زیر را برای بررسی و مدیریت Bouncer فراهم می‌کند:
 
-برای بررسی وضعیت آن، گزینه زیر را انتخاب کنید:
+- بررسی وضعیت سرویس Firewall Bouncer
+- مشاهده Bouncerهای ثبت‌شده
+- راه‌اندازی مجدد سرویس Firewall Bouncer
 
-```text
-6) Bouncer Status
-```
+برای مشاهده وضعیت آن وارد مسیر زیر شوید:
 
-برای راه‌اندازی مجدد سرویس نیز از گزینه زیر استفاده کنید:
+`IP & Protection Management` ← `Bouncer Status`
 
-```text
-10) Restart Firewall Bouncer
-```
+برای راه‌اندازی مجدد سرویس نیز از مسیر زیر استفاده کنید:
+
+`CrowdSec Maintenance` ← `Restart Firewall Bouncer`
 
 در نسخه فعلی، اسکریپت نصب بسته IPTables Bouncer را نصب می‌کند.
 
-**هشدار:** نصب و عملکرد Firewall Bouncer می‌تواند قوانین فایروال سرور را تغییر دهد. قبل از انجام تغییرات فایروالی روی سرور راه دور، از داشتن یک روش جایگزین برای دسترسی به سرور مطمئن شوید.
+**هشدار:** عملیات مرتبط با Firewall ممکن است بر اتصال شما به سرور تأثیر بگذارد. هنگام مدیریت سرویس‌های فایروال از طریق SSH احتیاط کنید.
 
 ## دستورات کاربردی
 
@@ -550,7 +809,7 @@ sudo systemctl status crowdsec
 sudo systemctl status crowdsec-firewall-bouncer
 ```
 
-مشاهده IPهای مسدودشده:
+مشاهده تصمیم‌های فعال:
 
 ```bash
 sudo cscli decisions list
@@ -580,9 +839,15 @@ sudo cscli metrics show acquisition
 sudo journalctl -u crowdsec -n 50 --no-pager
 ```
 
+بررسی اتصال Local API:
+
+```bash
+sudo cscli lapi status
+```
+
 ## حذف برنامه
 
-برای حذف CrowdSec Manager، دستور زیر را اجرا کنید:
+برای حذف CrowdSec Manager دستور زیر را اجرا کنید:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/uninstall.sh | sudo bash
@@ -590,7 +855,7 @@ curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/
 
 اسکریپت حذف پیش از انجام عملیات، تأیید شما را دریافت می‌کند.
 
-**نکته بسیار مهم:** این اسکریپت فقط فایل‌های مربوط به CrowdSec Manager را حذف می‌کند:
+این اسکریپت فقط فایل‌های مربوط به CrowdSec Manager را حذف می‌کند:
 
 ```text
 /usr/local/bin/csm
@@ -624,7 +889,7 @@ crowdsec-manager/
 |---|---|
 | `install.sh` | نصب CrowdSec، Firewall Bouncer و CrowdSec Manager |
 | `manager.sh` | برنامه اصلی و منوی مدیریتی |
-| `security.sh` | توابع گزارش‌های امنیتی و مدیریت IPها |
+| `security.sh` | توابع گزارش‌های امنیتی و بررسی جزئیات هشدارها |
 | `uninstall.sh` | حذف خود CrowdSec Manager |
 | `README.md` | مستندات پروژه |
 | `TODO.md` | فهرست وظایف پروژه |
@@ -632,12 +897,12 @@ crowdsec-manager/
 
 ## نکات امنیتی
 
-- قبل از مسدود کردن هر IP، آدرس را با دقت بررسی کنید.
+- پیش از مسدود کردن هر IP، آدرس را با دقت بررسی کنید.
 - IP مربوط به اتصال مدیریتی خود را مسدود نکنید.
 - از صحت تنظیمات دریافت لاگ SSH اطمینان حاصل کنید.
 - فعال بودن سرویس CrowdSec و Firewall Bouncer را بررسی کنید.
-- اجزای CrowdSec و Hub را به‌روز نگه دارید.
-- تغییرات مربوط به فایروال را با احتیاط انجام دهید؛ به‌خصوص روی سرورهای راه دور.
+- CrowdSec و اجزای Hub را به‌روز نگه دارید.
+- هنگام راه‌اندازی مجدد سرویس‌های مرتبط با فایروال روی سرورهای راه دور احتیاط کنید.
 
 ## مجوز
 
@@ -647,4 +912,4 @@ crowdsec-manager/
 
 CrowdSec Manager یک پروژه مستقل و جامعه‌محور است و محصول رسمی CrowdSec محسوب نمی‌شود.
 
-این ابزار صرفاً رابطی برای ساده‌تر کردن برخی عملیات مدیریتی CrowdSec است و جایگزین اصول امنیت سرور، تنظیم صحیح فایروال، مانیتورینگ و نگهداری مستمر سیستم نیست.
+این ابزار رابطی ساده برای انجام برخی عملیات منتخب CrowdSec فراهم می‌کند و جایگزین اصول امنیت سرور، تنظیم صحیح فایروال، نظارت مستمر و نگهداری سیستم نیست.
