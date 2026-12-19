@@ -1,3 +1,4 @@
+
 # CrowdSec Manager
 
 **A simple command-line management tool for CrowdSec.**
@@ -66,7 +67,9 @@ The installer performs the following operations:
 5. Installs the `crowdsecurity/sshd` collection.
 6. Configures SSH log acquisition when `/var/log/auth.log` is available and no existing configuration is detected.
 7. Enables and starts CrowdSec and the Firewall Bouncer.
-8. Downloads and installs CrowdSec Manager.
+8. Downloads and validates `manager.sh` and `security.sh`.
+9. Installs both application files in `/usr/local/lib/crowdsec-manager/`.
+10. Creates the `csm` command launcher in `/usr/local/bin/`.
 
 After installation, the `csm` command will be available.
 
@@ -265,10 +268,11 @@ curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/
 
 The uninstaller asks for confirmation before removing the manager.
 
-**Important:** Uninstallation removes only:
+**Important:** Uninstallation removes only CrowdSec Manager files:
 
 ```text
 /usr/local/bin/csm
+/usr/local/lib/crowdsec-manager/
 ```
 
 It does not uninstall or modify:
@@ -287,17 +291,21 @@ CrowdSec and its Firewall Bouncer remain installed.
 crowdsec-manager/
 ├── install.sh
 ├── manager.sh
+├── security.sh
 ├── uninstall.sh
 ├── README.md
+├── TODO.md
 └── LICENSE
 ```
 
 | File | Description |
 |---|---|
-| `install.sh` | Installs CrowdSec and CrowdSec Manager |
+| `install.sh` | Installs CrowdSec, Firewall Bouncer, and CrowdSec Manager |
 | `manager.sh` | Main interactive management application |
+| `security.sh` | Security reports and IP protection management functions |
 | `uninstall.sh` | Removes CrowdSec Manager only |
 | `README.md` | Project documentation |
+| `TODO.md` | Project task list |
 | `LICENSE` | MIT License |
 
 ## Security Notes
@@ -377,7 +385,9 @@ curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/
 5. نصب مجموعه تشخیص حملات SSH با نام `crowdsecurity/sshd`.
 6. بررسی وجود فایل لاگ SSH در مسیر `/var/log/auth.log` و ایجاد تنظیمات دریافت لاگ در صورت نیاز.
 7. فعال‌سازی و اجرای سرویس‌های CrowdSec و Firewall Bouncer.
-8. دانلود و نصب CrowdSec Manager.
+8. دانلود و بررسی صحت فایل‌های `manager.sh` و `security.sh`.
+9. نصب هر دو فایل برنامه در مسیر `/usr/local/lib/crowdsec-manager/`.
+10. ایجاد فرمان اجرایی `csm` در مسیر `/usr/local/bin/`.
 
 پس از پایان نصب، دستور `csm` در دسترس خواهد بود.
 
@@ -580,10 +590,11 @@ curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/
 
 اسکریپت حذف پیش از انجام عملیات، تأیید شما را دریافت می‌کند.
 
-**نکته بسیار مهم:** این اسکریپت فقط فایل زیر را حذف می‌کند:
+**نکته بسیار مهم:** این اسکریپت فقط فایل‌های مربوط به CrowdSec Manager را حذف می‌کند:
 
 ```text
 /usr/local/bin/csm
+/usr/local/lib/crowdsec-manager/
 ```
 
 موارد زیر حذف یا دست‌کاری نمی‌شوند:
@@ -602,17 +613,21 @@ curl -fsSL https://raw.githubusercontent.com/alphaclubdev/crowdsec-manager/main/
 crowdsec-manager/
 ├── install.sh
 ├── manager.sh
+├── security.sh
 ├── uninstall.sh
 ├── README.md
+├── TODO.md
 └── LICENSE
 ```
 
 | فایل | توضیحات |
 |---|---|
-| `install.sh` | نصب CrowdSec و CrowdSec Manager |
+| `install.sh` | نصب CrowdSec، Firewall Bouncer و CrowdSec Manager |
 | `manager.sh` | برنامه اصلی و منوی مدیریتی |
+| `security.sh` | توابع گزارش‌های امنیتی و مدیریت IPها |
 | `uninstall.sh` | حذف خود CrowdSec Manager |
 | `README.md` | مستندات پروژه |
+| `TODO.md` | فهرست وظایف پروژه |
 | `LICENSE` | مجوز MIT |
 
 ## نکات امنیتی
