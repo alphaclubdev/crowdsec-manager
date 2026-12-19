@@ -400,9 +400,7 @@ def format_duration(value):
 try:
     alerts, decisions_data, decisions_status = read_json_documents()
 
-    decisions_available = (
-        isinstance(decisions_status, str)
-        and decisions_status.strip().lower() == "true"
+    decisions_available = decisions_status is True
     )
 
     if isinstance(alerts, dict):
