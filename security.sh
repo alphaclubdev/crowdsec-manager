@@ -963,6 +963,7 @@ try:
 
     print("Attack Type    :", scenario)
     print("Total Events   :", display(alert.get("events_count", 0)))
+    print("Displayed Events:", len(valid_events))
 
     # ----------------------------------
     # Target Users
