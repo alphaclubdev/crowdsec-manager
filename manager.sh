@@ -382,9 +382,15 @@ restart_crowdsec() {
     submenu_header "RESTART CROWDSEC"
 
     if systemctl restart crowdsec; then
-        success "CrowdSec restarted."
+        if systemctl is-active --quiet crowdsec; then
+            success "CrowdSec restarted and is active."
+        else
+            error "CrowdSec restart command succeeded, but the service is not active."
+            systemctl status crowdsec --no-pager -l || true
+        fi
     else
         error "Failed to restart CrowdSec."
+        systemctl status crowdsec --no-pager -l || true
     fi
 
     pause
@@ -396,9 +402,15 @@ restart_bouncer() {
     submenu_header "RESTART FIREWALL BOUNCER"
 
     if systemctl restart crowdsec-firewall-bouncer; then
-        success "Firewall Bouncer restarted."
+        if systemctl is-active --quiet crowdsec-firewall-bouncer; then
+            success "Firewall Bouncer restarted and is active."
+        else
+            error "Bouncer restart command succeeded, but the service is not active."
+            systemctl status crowdsec-firewall-bouncer --no-pager -l || true
+        fi
     else
         error "Failed to restart Firewall Bouncer."
+        systemctl status crowdsec-firewall-bouncer --no-pager -l || true
     fi
 
     pause
