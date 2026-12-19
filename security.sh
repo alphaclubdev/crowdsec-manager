@@ -65,7 +65,6 @@ import sys
 
 try:
     data = json.load(sys.stdin)
-
     alerts = data if isinstance(data, list) else data.get("alerts", [])
 
     if not isinstance(alerts, list):
@@ -273,6 +272,10 @@ import sys
 from collections import defaultdict
 
 
+# ------------------------------------------
+# Read Multiple JSON Documents
+# ------------------------------------------
+
 def read_json_documents():
     content = sys.stdin.read()
     decoder = json.JSONDecoder()
@@ -291,6 +294,10 @@ def read_json_documents():
 
     return documents
 
+
+# ------------------------------------------
+# Extract Metadata Values
+# ------------------------------------------
 
 def meta_values(meta, key):
     values = []
@@ -336,10 +343,58 @@ def meta_values(meta, key):
     return values
 
 
+def clean_values(values):
+    result = set()
+
+    for value in values:
+        if value is None:
+            continue
+
+        value = str(value).strip()
+
+        if not value:
+            continue
+
+        if value.lower() in ("unknown", "none", "null"):
+            continue
+
+        result.add(value)
+
+    return result
+
+
+def clean_asn(values):
+    result = set()
+
+    for value in values:
+        if value is None:
+            continue
+
+        value = str(value).strip()
+
+        if not value:
+            continue
+
+        if value in ("0", "0.0"):
+            continue
+
+        if value.lower() in ("unknown", "none", "null"):
+            continue
+
+        result.add(value)
+
+    return result
+
+
+# ------------------------------------------
+# Main Processing
+# ------------------------------------------
+
 try:
     alerts, decisions_data, decisions_status = read_json_documents()
 
-    decisions_available = decisions_status == "true"
+    # The shell sends a JSON boolean: true or false.
+    decisions_available = decisions_status is True
 
     if isinstance(alerts, dict):
         alerts = alerts.get("alerts", [])
@@ -362,7 +417,9 @@ try:
         "last_seen": []
     })
 
-    # Aggregate alerts by attacker IP.
+    # --------------------------------------
+    # Aggregate Alerts By IP
+    # --------------------------------------
 
     for alert in alerts:
 
@@ -389,40 +446,63 @@ try:
         if isinstance(event_count, int) and not isinstance(event_count, bool):
             item["events"] += max(event_count, 0)
 
-        for field, key in [
-            ("cn", "countries"),
-            ("as_number", "as_numbers"),
-            ("as_name", "as_names")
-        ]:
-            value = source.get(field)
+        events = alert.get("events") or []
 
-            if value is not None and str(value).strip():
-                item[key].add(str(value).strip())
+        if not isinstance(events, list):
+            events = []
 
+        # Gather metadata from alert and event records.
+        metadata_sources = [alert.get("meta")]
+
+        for event in events:
+            if isinstance(event, dict):
+                metadata_sources.append(event.get("meta"))
+
+        all_countries = []
+        all_as_numbers = []
+        all_as_names = []
+        all_users = []
+
+        for metadata in metadata_sources:
+            all_countries.extend(meta_values(metadata, "IsoCode"))
+            all_as_numbers.extend(meta_values(metadata, "ASNNumber"))
+            all_as_names.extend(meta_values(metadata, "ASNOrg"))
+            all_users.extend(meta_values(metadata, "target_user"))
+
+        # Country: source first, metadata as fallback.
+        source_country = source.get("cn")
+
+        if source_country and str(source_country).strip():
+            item["countries"].add(str(source_country).strip())
+        else:
+            item["countries"].update(clean_values(all_countries))
+
+        # ASN: ignore zero and use event metadata if source is missing.
+        source_asn = source.get("as_number")
+
+        if source_asn is not None and str(source_asn).strip() not in ("", "0", "0.0"):
+            item["as_numbers"].add(str(source_asn).strip())
+        else:
+            item["as_numbers"].update(clean_asn(all_as_numbers))
+
+        # Organization: source first, metadata as fallback.
+        source_org = source.get("as_name")
+
+        if source_org and str(source_org).strip():
+            item["as_names"].add(str(source_org).strip())
+        else:
+            item["as_names"].update(clean_values(all_as_names))
+
+        # Attack scenario.
         scenario = alert.get("scenario")
 
         if isinstance(scenario, str) and scenario.strip():
             item["scenarios"].add(scenario.strip())
 
-        for username in meta_values(alert.get("meta"), "target_user"):
+        # Target usernames.
+        item["users"].update(clean_values(all_users))
 
-            if isinstance(username, str) and username.strip():
-                item["users"].add(username.strip())
-
-        events = alert.get("events") or []
-
-        if isinstance(events, list):
-
-            for event in events:
-
-                if not isinstance(event, dict):
-                    continue
-
-                for username in meta_values(event.get("meta"), "target_user"):
-
-                    if isinstance(username, str) and username.strip():
-                        item["users"].add(username.strip())
-
+        # First and last seen.
         start = alert.get("start_at")
         end = alert.get("stop_at")
 
@@ -432,7 +512,9 @@ try:
         if isinstance(end, str) and end.strip():
             item["last_seen"].append(end.strip())
 
-    # Collect active IP bans.
+    # --------------------------------------
+    # Collect Active IP Bans
+    # --------------------------------------
 
     active_bans = defaultdict(list)
 
@@ -462,7 +544,9 @@ try:
 
                     active_bans[value.strip()].append(str(duration))
 
-    # Display attacker report.
+    # --------------------------------------
+    # Display Attacker Report
+    # --------------------------------------
 
     print("ATTACKER IP LIST")
     print("=" * 90)
