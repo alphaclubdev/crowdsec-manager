@@ -179,3 +179,10 @@ else:
 security_init() {
     security_check_dependencies
 }
+# ------------------------------------------
+# Standalone Execution
+# ------------------------------------------
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    security_overview
+fi
