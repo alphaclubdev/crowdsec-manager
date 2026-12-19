@@ -393,7 +393,6 @@ def clean_asn(values):
 try:
     alerts, decisions_data, decisions_status = read_json_documents()
 
-    # The shell sends a JSON boolean: true or false.
     decisions_available = decisions_status is True
 
     if isinstance(alerts, dict):
@@ -451,7 +450,6 @@ try:
         if not isinstance(events, list):
             events = []
 
-        # Gather metadata from alert and event records.
         metadata_sources = [alert.get("meta")]
 
         for event in events:
@@ -469,7 +467,6 @@ try:
             all_as_names.extend(meta_values(metadata, "ASNOrg"))
             all_users.extend(meta_values(metadata, "target_user"))
 
-        # Country: source first, metadata as fallback.
         source_country = source.get("cn")
 
         if source_country and str(source_country).strip():
@@ -477,7 +474,6 @@ try:
         else:
             item["countries"].update(clean_values(all_countries))
 
-        # ASN: ignore zero and use event metadata if source is missing.
         source_asn = source.get("as_number")
 
         if source_asn is not None and str(source_asn).strip() not in ("", "0", "0.0"):
@@ -485,7 +481,6 @@ try:
         else:
             item["as_numbers"].update(clean_asn(all_as_numbers))
 
-        # Organization: source first, metadata as fallback.
         source_org = source.get("as_name")
 
         if source_org and str(source_org).strip():
@@ -493,16 +488,13 @@ try:
         else:
             item["as_names"].update(clean_values(all_as_names))
 
-        # Attack scenario.
         scenario = alert.get("scenario")
 
         if isinstance(scenario, str) and scenario.strip():
             item["scenarios"].add(scenario.strip())
 
-        # Target usernames.
         item["users"].update(clean_values(all_users))
 
-        # First and last seen.
         start = alert.get("start_at")
         end = alert.get("stop_at")
 
@@ -637,6 +629,400 @@ except Exception as error:
 }
 
 # ------------------------------------------
+# Detailed Alert Inspection
+# ------------------------------------------
+
+security_alert_inspection() {
+    security_header
+
+    if ! security_check_dependencies; then
+        security_pause
+        return 1
+    fi
+
+    echo "Collecting security alerts..."
+    echo
+
+    if ! security_fetch_alerts; then
+        security_pause
+        return 1
+    fi
+
+    # --------------------------------------
+    # Display Available Alerts
+    # --------------------------------------
+
+    if ! printf '%s' "$SECURITY_ALERTS_JSON" | python3 -c '
+import json
+import sys
+
+try:
+    data = json.load(sys.stdin)
+    alerts = data if isinstance(data, list) else data.get("alerts", [])
+
+    if not alerts:
+        print("No security alerts found.")
+        sys.exit(0)
+
+    def alert_sort_key(alert):
+        try:
+            return int(alert.get("id", 0))
+        except (ValueError, TypeError):
+            return 0
+
+    alerts = sorted(alerts, key=alert_sort_key, reverse=True)
+
+    print("AVAILABLE SECURITY ALERTS")
+    print("=" * 115)
+    print("{:<8} {:<18} {:<38} {:<9} {:<8} {}".format(
+        "ID",
+        "IP ADDRESS",
+        "SCENARIO",
+        "EVENTS",
+        "COUNTRY",
+        "CREATED"
+    ))
+    print("-" * 115)
+
+    for alert in alerts:
+        source = alert.get("source") or {}
+
+        if not isinstance(source, dict):
+            source = {}
+
+        alert_id = alert.get("id", "Unknown")
+        ip = source.get("ip") or source.get("value") or "Unknown"
+        scenario = alert.get("scenario") or "Unknown"
+        events = alert.get("events_count", 0)
+        country = source.get("cn") or "Unknown"
+        created = alert.get("created_at") or "Unknown"
+
+        print("{:<8} {:<18} {:<38} {:<9} {:<8} {}".format(
+            str(alert_id),
+            str(ip)[:17],
+            str(scenario)[:37],
+            str(events),
+            str(country)[:7],
+            str(created)
+        ))
+
+    print("=" * 115)
+
+except Exception as error:
+    print("[ERROR] Unable to display alert list: {}".format(error))
+    sys.exit(1)
+'; then
+        security_error "Failed to display available alerts."
+        security_pause
+        return 1
+    fi
+
+    # --------------------------------------
+    # Select Alert ID
+    # --------------------------------------
+
+    echo
+    local alert_id
+
+    read -rp "Enter Alert ID to inspect (0 to cancel): " alert_id
+
+    if [[ "$alert_id" == "0" ]]; then
+        return 0
+    fi
+
+    if [[ ! "$alert_id" =~ ^[0-9]+$ ]]; then
+        security_error "Invalid Alert ID."
+        security_pause
+        return 1
+    fi
+
+    # --------------------------------------
+    # Validate Selected Alert
+    # --------------------------------------
+
+    if ! printf '%s' "$SECURITY_ALERTS_JSON" | python3 -c '
+import json
+import sys
+
+selected_id = sys.argv[1]
+
+try:
+    data = json.load(sys.stdin)
+    alerts = data if isinstance(data, list) else data.get("alerts", [])
+
+    found = any(
+        str(alert.get("id")) == selected_id
+        for alert in alerts
+        if isinstance(alert, dict)
+    )
+
+    if not found:
+        sys.exit(1)
+
+except Exception:
+    sys.exit(1)
+' "$alert_id"; then
+        security_error "Alert ID not found."
+        security_pause
+        return 1
+    fi
+
+    # --------------------------------------
+    # Fetch Detailed Alert Information
+    # --------------------------------------
+
+    echo
+    echo "Inspecting Alert ID: $alert_id"
+    echo
+
+    local inspection_json
+
+    if ! inspection_json=$(
+        "$CSCLI" alerts inspect "$alert_id" --details -o json 2>/dev/null
+    ); then
+        security_error "Unable to inspect the selected alert."
+        security_pause
+        return 1
+    fi
+
+    # --------------------------------------
+    # Display Detailed Alert Information
+    # --------------------------------------
+
+    if ! printf '%s' "$inspection_json" | python3 -c '
+import json
+import sys
+
+
+# --------------------------------------
+# Metadata Helpers
+# --------------------------------------
+
+def get_meta_values(meta, key=None):
+    values = []
+
+    if isinstance(meta, dict):
+        if key is None:
+            for name, value in meta.items():
+                values.append((str(name), value))
+        elif key in meta:
+            values.append(meta[key])
+
+        return values
+
+    if not isinstance(meta, list):
+        return values
+
+    for item in meta:
+        if not isinstance(item, dict):
+            continue
+
+        item_key = item.get("key")
+        item_value = item.get("value")
+
+        if key is None:
+            if item_key is not None:
+                values.append((str(item_key), item_value))
+        elif item_key == key:
+            values.append(item_value)
+
+    return values
+
+
+def clean_values(values):
+    result = set()
+
+    for value in values:
+        if value is None:
+            continue
+
+        if isinstance(value, list):
+            for item in value:
+                if item is not None and str(item).strip():
+                    result.add(str(item).strip())
+            continue
+
+        value = str(value).strip()
+
+        if value and value.lower() not in ("unknown", "none", "null"):
+            result.add(value)
+
+    return sorted(result)
+
+
+def display_value(value):
+    if value is None or str(value).strip() == "":
+        return "Unknown"
+
+    return value
+
+
+# --------------------------------------
+# Main Inspection
+# --------------------------------------
+
+try:
+    alert = json.load(sys.stdin)
+
+    if not isinstance(alert, dict):
+        raise ValueError("Invalid alert response")
+
+    source = alert.get("source") or {}
+
+    if not isinstance(source, dict):
+        source = {}
+
+    events = alert.get("events") or []
+
+    if not isinstance(events, list):
+        events = []
+
+    # ----------------------------------
+    # Alert Information
+    # ----------------------------------
+
+    print()
+    print("DETAILED ALERT INSPECTION")
+    print("=" * 80)
+
+    print()
+    print("ALERT INFORMATION")
+    print("-" * 80)
+
+    print("Alert ID       :", display_value(alert.get("id")))
+    print("Scenario       :", display_value(alert.get("scenario")))
+    print("Kind           :", display_value(alert.get("kind")))
+    print("Created At     :", display_value(alert.get("created_at")))
+    print("Start At       :", display_value(alert.get("start_at")))
+    print("Stop At        :", display_value(alert.get("stop_at")))
+    print("Events Count   :", display_value(alert.get("events_count")))
+    print("Remediation    :", display_value(alert.get("remediation")))
+    print("Simulated      :", display_value(alert.get("simulated")))
+
+    # ----------------------------------
+    # Source Information
+    # ----------------------------------
+
+    print()
+    print("SOURCE INFORMATION")
+    print("-" * 80)
+
+    ip = source.get("ip") or source.get("value")
+    country = source.get("cn")
+    asn = source.get("as_number")
+    organization = source.get("as_name")
+
+    if asn is None or str(asn).strip() in ("", "0", "0.0"):
+        asn = "Unknown"
+
+    print("IP Address     :", display_value(ip))
+    print("Country        :", display_value(country))
+    print("ASN            :", display_value(asn))
+    print("Organization   :", display_value(organization))
+    print("Scope          :", display_value(source.get("scope")))
+    print("Source Range   :", display_value(source.get("range")))
+
+    # ----------------------------------
+    # Target Users
+    # ----------------------------------
+
+    users = []
+
+    users.extend(get_meta_values(alert.get("meta"), "target_user"))
+
+    for event in events:
+        if isinstance(event, dict):
+            users.extend(
+                get_meta_values(event.get("meta"), "target_user")
+            )
+
+    users = clean_values(users)
+
+    print()
+    print("TARGET USERS")
+    print("-" * 80)
+
+    if users:
+        for user in users:
+            print(" -", user)
+    else:
+        print("Unknown")
+
+    # ----------------------------------
+    # Event Details
+    # ----------------------------------
+
+    print()
+    print("EVENT DETAILS")
+    print("-" * 80)
+
+    print("Reported Events :", alert.get("events_count", 0))
+    print("Displayed Events:", len(events))
+
+    if not events:
+        print()
+        print("No detailed event records available.")
+
+    for index, event in enumerate(events, 1):
+
+        if not isinstance(event, dict):
+            continue
+
+        meta = event.get("meta") or []
+
+        timestamp = (
+            event.get("timestamp")
+            or event.get("time")
+            or get_meta_values(meta, "timestamp")
+        )
+
+        if isinstance(timestamp, list):
+            timestamp = ", ".join(str(item) for item in timestamp)
+
+        service = clean_values(get_meta_values(meta, "service"))
+        log_type = clean_values(get_meta_values(meta, "log_type"))
+        source_ip = clean_values(get_meta_values(meta, "source_ip"))
+        target_user = clean_values(get_meta_values(meta, "target_user"))
+
+        print()
+        print("Event #{}".format(index))
+        print("  Timestamp   :", display_value(timestamp))
+        print("  Service     :", ", ".join(service) or "Unknown")
+        print("  Log Type    :", ", ".join(log_type) or "Unknown")
+        print("  Source IP   :", ", ".join(source_ip) or "Unknown")
+        print("  Target User :", ", ".join(target_user) or "Unknown")
+
+        # Display all available event metadata.
+        metadata_items = get_meta_values(meta)
+
+        if metadata_items:
+            print("  Metadata    :")
+
+            for key, value in metadata_items:
+                print("    {}: {}".format(key, display_value(value)))
+
+        # Display event message when available.
+        message = event.get("message") or event.get("line")
+
+        if message:
+            print("  Log Message :", message)
+
+    print()
+    print("=" * 80)
+
+except Exception as error:
+    print("[ERROR] Unable to process alert details: {}".format(error))
+    sys.exit(1)
+'; then
+        security_error "Failed to process detailed alert information."
+        security_pause
+        return 1
+    fi
+
+    security_pause
+}
+
+# ------------------------------------------
 # Module Initialization
 # ------------------------------------------
 
@@ -651,4 +1037,5 @@ security_init() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     security_overview
     security_attacker_ip_list
+    security_alert_inspection
 fi
