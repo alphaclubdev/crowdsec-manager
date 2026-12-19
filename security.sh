@@ -81,9 +81,12 @@ try:
     if not isinstance(alerts, list):
         sys.exit(1)
 
-except (json.JSONDecodeError, ValueError):
+    if not all(isinstance(alert, dict) for alert in alerts):
+        sys.exit(1)
+
+except (json.JSONDecodeError, ValueError, TypeError):
     sys.exit(1)
-' ; then
+'; then
         security_error "Invalid CrowdSec JSON response."
         return 1
     fi
@@ -112,62 +115,91 @@ security_overview() {
         return 1
     fi
 
-    printf '%s' "$SECURITY_ALERTS_JSON" | python3 -c '
+    if ! printf '%s' "$SECURITY_ALERTS_JSON" | python3 -c '
 import json
 import sys
 from collections import Counter
 
-data = json.load(sys.stdin)
+try:
+    data = json.load(sys.stdin)
 
-alerts = data if isinstance(data, list) else data.get("alerts", [])
+    alerts = data if isinstance(data, list) else data.get("alerts", [])
 
-unique_ips = set()
-total_events = 0
-scenarios = Counter()
-countries = Counter()
+    if not isinstance(alerts, list):
+        raise ValueError("Invalid alerts structure")
 
-for alert in alerts:
-    source = alert.get("source") or {}
+    unique_ips = set()
+    total_events = 0
+    scenarios = Counter()
+    ip_countries = {}
 
-    ip = source.get("ip") or source.get("value")
-    if ip:
-        unique_ips.add(ip)
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
 
-    total_events += alert.get("events_count") or 0
+        source = alert.get("source") or {}
 
-    scenario = alert.get("scenario") or "Unknown"
-    scenarios[scenario] += 1
+        if not isinstance(source, dict):
+            source = {}
 
-    country = source.get("cn")
-    if country:
-        countries[country] += 1
+        ip = source.get("ip") or source.get("value")
+        country = source.get("cn")
 
-print("SECURITY OVERVIEW")
-print("----------------------------------------")
-print("Total Alerts       :", len(alerts))
-print("Unique Attacker IPs:", len(unique_ips))
-print("Total Events       :", total_events)
+        if isinstance(ip, str) and ip.strip():
+            ip = ip.strip()
+            unique_ips.add(ip)
 
-print()
-print("ATTACK SCENARIOS")
-print("----------------------------------------")
+            if isinstance(country, str) and country.strip():
+                ip_countries.setdefault(ip, country.strip())
 
-if scenarios:
-    for name, count in scenarios.most_common():
-        print("{:<35} {}".format(name, count))
-else:
-    print("No attack scenarios found.")
+        events = alert.get("events_count")
 
-print()
-print("TOP ATTACKING COUNTRIES")
-print("----------------------------------------")
+        if isinstance(events, int) and not isinstance(events, bool):
+            total_events += max(events, 0)
 
-if countries:
-    for country, count in countries.most_common(5):
-        print("{:<10} {}".format(country, count))
-else:
-    print("No country information available.")
-'
+        scenario = alert.get("scenario")
+
+        if not isinstance(scenario, str) or not scenario.strip():
+            scenario = "Unknown"
+
+        scenarios[scenario] += 1
+
+    countries = Counter(ip_countries.values())
+
+    print("SECURITY OVERVIEW")
+    print("----------------------------------------")
+    print("Total Alerts       :", len(alerts))
+    print("Unique Attacker IPs:", len(unique_ips))
+    print("Total Events       :", total_events)
+
+    print()
+    print("ATTACK SCENARIOS")
+    print("----------------------------------------")
+
+    if scenarios:
+        for name, count in scenarios.most_common():
+            print("{:<35} {}".format(name, count))
+    else:
+        print("No attack scenarios found.")
+
+    print()
+    print("TOP ATTACKING COUNTRIES")
+    print("----------------------------------------")
+
+    if countries:
+        for country, count in countries.most_common(5):
+            print("{:<10} {}".format(country, count))
+    else:
+        print("No country information available.")
+
+except Exception as error:
+    print("[ERROR] Unable to process security data: {}".format(error))
+    sys.exit(1)
+'; then
+        security_error "Failed to process security information."
+        security_pause
+        return 1
+    fi
 
     security_pause
 }
@@ -179,6 +211,7 @@ else:
 security_init() {
     security_check_dependencies
 }
+
 # ------------------------------------------
 # Standalone Execution
 # ------------------------------------------
