@@ -162,7 +162,14 @@ try:
     ip_countries = {}
 
     for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+
         source = alert.get("source") or {}
+
+        if not isinstance(source, dict):
+            source = {}
+
         ip = source.get("ip") or source.get("value")
         country = source.get("cn")
 
@@ -179,6 +186,10 @@ try:
             total_events += max(events, 0)
 
         scenario = alert.get("scenario") or "Unknown"
+
+        if not isinstance(scenario, str):
+            scenario = "Unknown"
+
         scenarios[scenario] += 1
 
     countries = Counter(ip_countries.values())
@@ -193,8 +204,11 @@ try:
     print("ATTACK SCENARIOS")
     print("----------------------------------------")
 
-    for name, count in scenarios.most_common():
-        print("{:<35} {}".format(name, count))
+    if scenarios:
+        for name, count in scenarios.most_common():
+            print("{:<35} {}".format(name, count))
+    else:
+        print("No attack scenarios found.")
 
     print()
     print("TOP ATTACKING COUNTRIES")
@@ -258,6 +272,26 @@ import json
 import sys
 from collections import defaultdict
 
+
+def read_json_documents():
+    content = sys.stdin.read()
+    decoder = json.JSONDecoder()
+    position = 0
+    documents = []
+
+    for _ in range(3):
+        while position < len(content) and content[position].isspace():
+            position += 1
+
+        if position >= len(content):
+            raise ValueError("Incomplete input data")
+
+        value, position = decoder.raw_decode(content, position)
+        documents.append(value)
+
+    return documents
+
+
 def meta_values(meta, key):
     values = []
 
@@ -284,15 +318,18 @@ def meta_values(meta, key):
 
             try:
                 parsed = json.loads(value)
+
                 if isinstance(parsed, list):
                     values.extend(parsed)
                 else:
                     values.append(parsed)
+
             except (json.JSONDecodeError, TypeError):
                 values.append(value)
 
         elif isinstance(value, list):
             values.extend(value)
+
         else:
             values.append(value)
 
@@ -300,9 +337,9 @@ def meta_values(meta, key):
 
 
 try:
-    alerts = json.loads(sys.stdin.readline())
-    decisions_data = json.loads(sys.stdin.readline())
-    decisions_available = sys.stdin.readline().strip() == "true"
+    alerts, decisions_data, decisions_status = read_json_documents()
+
+    decisions_available = decisions_status == "true"
 
     if isinstance(alerts, dict):
         alerts = alerts.get("alerts", [])
@@ -325,7 +362,10 @@ try:
         "last_seen": []
     })
 
+    # Aggregate alerts by attacker IP.
+
     for alert in alerts:
+
         if not isinstance(alert, dict):
             continue
 
@@ -365,16 +405,23 @@ try:
             item["scenarios"].add(scenario.strip())
 
         for username in meta_values(alert.get("meta"), "target_user"):
+
             if isinstance(username, str) and username.strip():
                 item["users"].add(username.strip())
 
-        for event in alert.get("events") or []:
-            if not isinstance(event, dict):
-                continue
+        events = alert.get("events") or []
 
-            for username in meta_values(event.get("meta"), "target_user"):
-                if isinstance(username, str) and username.strip():
-                    item["users"].add(username.strip())
+        if isinstance(events, list):
+
+            for event in events:
+
+                if not isinstance(event, dict):
+                    continue
+
+                for username in meta_values(event.get("meta"), "target_user"):
+
+                    if isinstance(username, str) and username.strip():
+                        item["users"].add(username.strip())
 
         start = alert.get("start_at")
         end = alert.get("stop_at")
@@ -385,14 +432,19 @@ try:
         if isinstance(end, str) and end.strip():
             item["last_seen"].append(end.strip())
 
+    # Collect active IP bans.
+
     active_bans = defaultdict(list)
 
     if decisions_available:
+
         for alert in decisions_data:
+
             if not isinstance(alert, dict):
                 continue
 
             for decision in alert.get("decisions") or []:
+
                 if not isinstance(decision, dict):
                     continue
 
@@ -405,8 +457,12 @@ try:
                 value = decision.get("value")
 
                 if isinstance(value, str) and value.strip():
+
                     duration = decision.get("duration", "Unknown")
+
                     active_bans[value.strip()].append(str(duration))
+
+    # Display attacker report.
 
     print("ATTACKER IP LIST")
     print("=" * 90)
@@ -425,6 +481,7 @@ try:
     )
 
     for ip, item in ordered:
+
         print()
         print("IP Address       :", ip)
         print("Alerts           :", item["alerts"])
@@ -462,14 +519,17 @@ try:
         print("Last Seen        :", last)
 
         if not decisions_available:
+
             print("Ban Status       : UNKNOWN")
             print("Remaining Time   : Unknown")
 
         elif ip in active_bans:
+
             print("Ban Status       : BANNED")
             print("Remaining Time   :", ", ".join(active_bans[ip]))
 
         else:
+
             print("Ban Status       : NOT BANNED")
             print("Remaining Time   : -")
 
@@ -480,6 +540,7 @@ try:
     print("Sort Order        : Total Events (Descending)")
 
 except Exception as error:
+
     print("[ERROR] Unable to generate attacker report: {}".format(error))
     sys.exit(1)
 '; then
