@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 # CrowdSec Manager - Security Module
 
@@ -242,17 +243,18 @@ security_attacker_ip_list() {
     if ! security_fetch_decisions; then
         decisions_available="false"
         SECURITY_DECISIONS_JSON='[]'
+
         echo
         echo "[WARNING] Active ban status is unavailable."
         echo
     fi
 
-    if ! SECURITY_ALERTS_JSON="$SECURITY_ALERTS_JSON" \
-         SECURITY_DECISIONS_JSON="$SECURITY_DECISIONS_JSON" \
-         DECISIONS_AVAILABLE="$decisions_available" \
-         python3 - <<'PY'
+    if ! {
+        printf '%s\n' "$SECURITY_ALERTS_JSON"
+        printf '%s\n' "$SECURITY_DECISIONS_JSON"
+        printf '%s\n' "$decisions_available"
+    } | python3 -c '
 import json
-import os
 import sys
 from collections import defaultdict
 
@@ -297,26 +299,19 @@ def meta_values(meta, key):
     return values
 
 
-def clean_values(values):
-    result = set()
-
-    for value in values:
-        if isinstance(value, str) and value.strip():
-            result.add(value.strip())
-
-    return sorted(result)
-
-
 try:
-    alerts = json.loads(os.environ["SECURITY_ALERTS_JSON"])
-    decisions_data = json.loads(os.environ["SECURITY_DECISIONS_JSON"])
-    decisions_available = os.environ.get("DECISIONS_AVAILABLE") == "true"
+    alerts = json.loads(sys.stdin.readline())
+    decisions_data = json.loads(sys.stdin.readline())
+    decisions_available = sys.stdin.readline().strip() == "true"
 
     if isinstance(alerts, dict):
         alerts = alerts.get("alerts", [])
 
     if not isinstance(alerts, list):
         raise ValueError("Invalid alerts structure")
+
+    if not isinstance(decisions_data, list):
+        raise ValueError("Invalid decisions structure")
 
     attackers = defaultdict(lambda: {
         "alerts": 0,
@@ -350,6 +345,7 @@ try:
         item["alerts"] += 1
 
         event_count = alert.get("events_count")
+
         if isinstance(event_count, int) and not isinstance(event_count, bool):
             item["events"] += max(event_count, 0)
 
@@ -359,10 +355,12 @@ try:
             ("as_name", "as_names")
         ]:
             value = source.get(field)
+
             if value is not None and str(value).strip():
                 item[key].add(str(value).strip())
 
         scenario = alert.get("scenario")
+
         if isinstance(scenario, str) and scenario.strip():
             item["scenarios"].add(scenario.strip())
 
@@ -390,9 +388,6 @@ try:
     active_bans = defaultdict(list)
 
     if decisions_available:
-        if not isinstance(decisions_data, list):
-            raise ValueError("Invalid decisions structure")
-
         for alert in decisions_data:
             if not isinstance(alert, dict):
                 continue
@@ -408,10 +403,10 @@ try:
                     continue
 
                 value = decision.get("value")
+
                 if isinstance(value, str) and value.strip():
-                    active_bans[value.strip()].append(
-                        decision.get("duration", "Unknown")
-                    )
+                    duration = decision.get("duration", "Unknown")
+                    active_bans[value.strip()].append(str(duration))
 
     print("ATTACKER IP LIST")
     print("=" * 90)
@@ -422,7 +417,11 @@ try:
 
     ordered = sorted(
         attackers.items(),
-        key=lambda pair: (-pair[1]["events"], -pair[1]["alerts"], pair[0])
+        key=lambda pair: (
+            -pair[1]["events"],
+            -pair[1]["alerts"],
+            pair[0]
+        )
     )
 
     for ip, item in ordered:
@@ -431,16 +430,30 @@ try:
         print("Alerts           :", item["alerts"])
         print("Total Events     :", item["events"])
 
-        print("Country          :", ", ".join(sorted(item["countries"])) or "Unknown")
+        print(
+            "Country          :",
+            ", ".join(sorted(item["countries"])) or "Unknown"
+        )
 
-        asn = ", ".join(sorted(item["as_numbers"])) or "Unknown"
-        print("ASN              :", asn)
+        print(
+            "ASN              :",
+            ", ".join(sorted(item["as_numbers"])) or "Unknown"
+        )
 
-        organization = ", ".join(sorted(item["as_names"])) or "Unknown"
-        print("Organization     :", organization)
+        print(
+            "Organization     :",
+            ", ".join(sorted(item["as_names"])) or "Unknown"
+        )
 
-        print("Attack Scenarios :", ", ".join(sorted(item["scenarios"])) or "Unknown")
-        print("Target Users     :", ", ".join(sorted(item["users"])) or "Unknown")
+        print(
+            "Attack Scenarios :",
+            ", ".join(sorted(item["scenarios"])) or "Unknown"
+        )
+
+        print(
+            "Target Users     :",
+            ", ".join(sorted(item["users"])) or "Unknown"
+        )
 
         first = min(item["first_seen"]) if item["first_seen"] else "Unknown"
         last = max(item["last_seen"]) if item["last_seen"] else "Unknown"
@@ -451,9 +464,11 @@ try:
         if not decisions_available:
             print("Ban Status       : UNKNOWN")
             print("Remaining Time   : Unknown")
+
         elif ip in active_bans:
             print("Ban Status       : BANNED")
             print("Remaining Time   :", ", ".join(active_bans[ip]))
+
         else:
             print("Ban Status       : NOT BANNED")
             print("Remaining Time   : -")
@@ -467,8 +482,7 @@ try:
 except Exception as error:
     print("[ERROR] Unable to generate attacker report: {}".format(error))
     sys.exit(1)
-PY
-    then
+'; then
         security_error "Failed to generate attacker IP report."
         security_pause
         return 1
