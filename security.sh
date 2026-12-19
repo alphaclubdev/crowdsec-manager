@@ -401,8 +401,7 @@ try:
     alerts, decisions_data, decisions_status = read_json_documents()
 
     decisions_available = decisions_status is True
-    )
-
+    
     if isinstance(alerts, dict):
         alerts = alerts.get("alerts", [])
 
