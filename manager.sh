@@ -296,9 +296,20 @@ service_status() {
 ssh_status() {
     submenu_header "SSH PROTECTION STATUS"
 
+    if ! command -v grep >/dev/null 2>&1; then
+        error "Required command not found: grep"
+        pause
+        return 1
+    fi
+
     echo "Installed SSH Collection:"
 
-    if cscli collections list | grep -Fq "crowdsecurity/sshd"; then
+    local collections_output
+
+    if ! collections_output=$(cscli collections list 2>&1); then
+        error "Unable to retrieve installed collections."
+        echo "$collections_output"
+    elif printf '%s\n' "$collections_output" | grep -Fq "crowdsecurity/sshd"; then
         success "crowdsecurity/sshd is installed."
     else
         warning "SSH collection was not found."
@@ -334,6 +345,12 @@ ssh_status() {
 
 view_logs() {
     submenu_header "CROWDSEC LOGS"
+
+    if ! command -v journalctl >/dev/null 2>&1; then
+        error "Required command not found: journalctl"
+        pause
+        return 1
+    fi
 
     journalctl -u crowdsec -n 50 --no-pager || \
         error "Unable to retrieve CrowdSec logs."
@@ -402,11 +419,31 @@ settings_information() {
         echo "GitHub: https://github.com/alphaclubdev/crowdsec-manager"
         echo
         echo "Loaded Modules:"
-        echo "Security Reports: Available"
-        echo
 
-        echo "Dependencies:"
+        if declare -F security_overview >/dev/null 2>&1 &&
+           declare -F security_attacker_ip_list >/dev/null 2>&1 &&
+           declare -F security_alert_inspection >/dev/null 2>&1; then
+
+            echo "Security Reports: Available"
+        else
+            echo "Security Reports: Incomplete or unavailable"
+        fi
+
+        echo
+        echo "Required Dependencies:"
+
         for cmd in cscli systemctl python3; do
+            if command -v "$cmd" >/dev/null 2>&1; then
+                echo "  $cmd: Available"
+            else
+                echo "  $cmd: Missing"
+            fi
+        done
+
+        echo
+        echo "Optional Dependencies:"
+
+        for cmd in grep journalctl; do
             if command -v "$cmd" >/dev/null 2>&1; then
                 echo "  $cmd: Available"
             else
