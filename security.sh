@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 # CrowdSec Manager - Security Module
 
@@ -267,6 +268,7 @@ security_attacker_ip_list() {
         printf '%s\n' "$decisions_available"
     } | python3 -c '
 import json
+import re
 import sys
 from collections import defaultdict
 
@@ -377,10 +379,31 @@ def clean_asn(values):
     return result
 
 
+def format_duration(value):
+    if not isinstance(value, str) or not value.strip():
+        return "Unknown"
+
+    value = value.strip()
+
+    pattern = r"(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)"
+    matches = list(re.finditer(pattern, value))
+
+    if not matches:
+        return "Unknown"
+
+    if "".join(match.group(0) for match in matches) != value:
+        return "Unknown"
+
+    return " ".join(match.group(0) for match in matches)
+
+
 try:
     alerts, decisions_data, decisions_status = read_json_documents()
 
-    decisions_available = decisions_status is True
+    decisions_available = (
+        isinstance(decisions_status, str)
+        and decisions_status.strip().lower() == "true"
+    )
 
     if isinstance(alerts, dict):
         alerts = alerts.get("alerts", [])
@@ -491,12 +514,12 @@ try:
 
     if decisions_available:
 
-        for alert in decisions_data:
+        for record in decisions_data:
 
-            if not isinstance(alert, dict):
+            if not isinstance(record, dict):
                 continue
 
-            for decision in alert.get("decisions") or []:
+            for decision in record.get("decisions") or []:
 
                 if not isinstance(decision, dict):
                     continue
@@ -511,9 +534,11 @@ try:
 
                 if isinstance(value, str) and value.strip():
 
-                    duration = decision.get("duration", "Unknown")
+                    duration = format_duration(
+                        decision.get("duration")
+                    )
 
-                    active_bans[value.strip()].append(str(duration))
+                    active_bans[value.strip()].append(duration)
 
     print("ATTACKER IP LIST")
     print("=" * 90)
