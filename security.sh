@@ -1,10 +1,5 @@
-
 #!/usr/bin/env bash
 # CrowdSec Manager - Security Module
-
-# ------------------------------------------
-# Security Module Configuration
-# ------------------------------------------
 
 CSCLI="${CSCLI:-cscli}"
 
@@ -14,7 +9,6 @@ CSCLI="${CSCLI:-cscli}"
 
 security_header() {
     clear
-
     echo "========================================"
     echo "           SECURITY REPORTS"
     echo "========================================"
@@ -71,27 +65,64 @@ import sys
 try:
     data = json.load(sys.stdin)
 
-    if isinstance(data, list):
-        alerts = data
-    elif isinstance(data, dict):
-        alerts = data.get("alerts", [])
-    else:
-        sys.exit(1)
+    alerts = data if isinstance(data, list) else data.get("alerts", [])
 
     if not isinstance(alerts, list):
         sys.exit(1)
 
-    if not all(isinstance(alert, dict) for alert in alerts):
+    if not all(isinstance(item, dict) for item in alerts):
         sys.exit(1)
 
 except (json.JSONDecodeError, ValueError, TypeError):
     sys.exit(1)
 '; then
-        security_error "Invalid CrowdSec JSON response."
+        security_error "Invalid CrowdSec alerts JSON response."
         return 1
     fi
 
     SECURITY_ALERTS_JSON="$output"
+    return 0
+}
+
+# ------------------------------------------
+# Fetch Active Decisions
+# ------------------------------------------
+
+security_fetch_decisions() {
+    local output
+
+    if ! output=$("$CSCLI" decisions list -o json 2>/dev/null); then
+        security_error "Unable to retrieve active decisions."
+        return 1
+    fi
+
+    if ! printf '%s' "$output" | python3 -c '
+import json
+import sys
+
+try:
+    data = json.load(sys.stdin)
+
+    if not isinstance(data, list):
+        sys.exit(1)
+
+    for alert in data:
+        if not isinstance(alert, dict):
+            sys.exit(1)
+
+        decisions = alert.get("decisions") or []
+
+        if not isinstance(decisions, list):
+            sys.exit(1)
+
+except (json.JSONDecodeError, ValueError, TypeError):
+    sys.exit(1)
+'; then
+        security_error "Invalid CrowdSec decisions JSON response."
+        return 1
+    fi
+
+    SECURITY_DECISIONS_JSON="$output"
     return 0
 }
 
@@ -122,11 +153,7 @@ from collections import Counter
 
 try:
     data = json.load(sys.stdin)
-
     alerts = data if isinstance(data, list) else data.get("alerts", [])
-
-    if not isinstance(alerts, list):
-        raise ValueError("Invalid alerts structure")
 
     unique_ips = set()
     total_events = 0
@@ -134,14 +161,7 @@ try:
     ip_countries = {}
 
     for alert in alerts:
-        if not isinstance(alert, dict):
-            continue
-
         source = alert.get("source") or {}
-
-        if not isinstance(source, dict):
-            source = {}
-
         ip = source.get("ip") or source.get("value")
         country = source.get("cn")
 
@@ -157,11 +177,7 @@ try:
         if isinstance(events, int) and not isinstance(events, bool):
             total_events += max(events, 0)
 
-        scenario = alert.get("scenario")
-
-        if not isinstance(scenario, str) or not scenario.strip():
-            scenario = "Unknown"
-
+        scenario = alert.get("scenario") or "Unknown"
         scenarios[scenario] += 1
 
     countries = Counter(ip_countries.values())
@@ -176,11 +192,8 @@ try:
     print("ATTACK SCENARIOS")
     print("----------------------------------------")
 
-    if scenarios:
-        for name, count in scenarios.most_common():
-            print("{:<35} {}".format(name, count))
-    else:
-        print("No attack scenarios found.")
+    for name, count in scenarios.most_common():
+        print("{:<35} {}".format(name, count))
 
     print()
     print("TOP ATTACKING COUNTRIES")
@@ -205,6 +218,266 @@ except Exception as error:
 }
 
 # ------------------------------------------
+# Attacker IP List
+# ------------------------------------------
+
+security_attacker_ip_list() {
+    security_header
+
+    if ! security_check_dependencies; then
+        security_pause
+        return 1
+    fi
+
+    echo "Collecting attacker information..."
+    echo
+
+    if ! security_fetch_alerts; then
+        security_pause
+        return 1
+    fi
+
+    local decisions_available="true"
+
+    if ! security_fetch_decisions; then
+        decisions_available="false"
+        SECURITY_DECISIONS_JSON='[]'
+        echo
+        echo "[WARNING] Active ban status is unavailable."
+        echo
+    fi
+
+    if ! SECURITY_ALERTS_JSON="$SECURITY_ALERTS_JSON" \
+         SECURITY_DECISIONS_JSON="$SECURITY_DECISIONS_JSON" \
+         DECISIONS_AVAILABLE="$decisions_available" \
+         python3 - <<'PY'
+import json
+import os
+import sys
+from collections import defaultdict
+
+def meta_values(meta, key):
+    values = []
+
+    if not isinstance(meta, list):
+        return values
+
+    for item in meta:
+        if not isinstance(item, dict):
+            continue
+
+        if item.get("key") != key:
+            continue
+
+        value = item.get("value")
+
+        if value is None:
+            continue
+
+        if isinstance(value, str):
+            value = value.strip()
+
+            if not value:
+                continue
+
+            try:
+                parsed = json.loads(value)
+                if isinstance(parsed, list):
+                    values.extend(parsed)
+                else:
+                    values.append(parsed)
+            except (json.JSONDecodeError, TypeError):
+                values.append(value)
+
+        elif isinstance(value, list):
+            values.extend(value)
+        else:
+            values.append(value)
+
+    return values
+
+
+def clean_values(values):
+    result = set()
+
+    for value in values:
+        if isinstance(value, str) and value.strip():
+            result.add(value.strip())
+
+    return sorted(result)
+
+
+try:
+    alerts = json.loads(os.environ["SECURITY_ALERTS_JSON"])
+    decisions_data = json.loads(os.environ["SECURITY_DECISIONS_JSON"])
+    decisions_available = os.environ.get("DECISIONS_AVAILABLE") == "true"
+
+    if isinstance(alerts, dict):
+        alerts = alerts.get("alerts", [])
+
+    if not isinstance(alerts, list):
+        raise ValueError("Invalid alerts structure")
+
+    attackers = defaultdict(lambda: {
+        "alerts": 0,
+        "events": 0,
+        "countries": set(),
+        "as_numbers": set(),
+        "as_names": set(),
+        "scenarios": set(),
+        "users": set(),
+        "first_seen": [],
+        "last_seen": []
+    })
+
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+
+        source = alert.get("source") or {}
+
+        if not isinstance(source, dict):
+            source = {}
+
+        ip = source.get("ip") or source.get("value")
+
+        if not isinstance(ip, str) or not ip.strip():
+            continue
+
+        ip = ip.strip()
+        item = attackers[ip]
+
+        item["alerts"] += 1
+
+        event_count = alert.get("events_count")
+        if isinstance(event_count, int) and not isinstance(event_count, bool):
+            item["events"] += max(event_count, 0)
+
+        for field, key in [
+            ("cn", "countries"),
+            ("as_number", "as_numbers"),
+            ("as_name", "as_names")
+        ]:
+            value = source.get(field)
+            if value is not None and str(value).strip():
+                item[key].add(str(value).strip())
+
+        scenario = alert.get("scenario")
+        if isinstance(scenario, str) and scenario.strip():
+            item["scenarios"].add(scenario.strip())
+
+        for username in meta_values(alert.get("meta"), "target_user"):
+            if isinstance(username, str) and username.strip():
+                item["users"].add(username.strip())
+
+        for event in alert.get("events") or []:
+            if not isinstance(event, dict):
+                continue
+
+            for username in meta_values(event.get("meta"), "target_user"):
+                if isinstance(username, str) and username.strip():
+                    item["users"].add(username.strip())
+
+        start = alert.get("start_at")
+        end = alert.get("stop_at")
+
+        if isinstance(start, str) and start.strip():
+            item["first_seen"].append(start.strip())
+
+        if isinstance(end, str) and end.strip():
+            item["last_seen"].append(end.strip())
+
+    active_bans = defaultdict(list)
+
+    if decisions_available:
+        if not isinstance(decisions_data, list):
+            raise ValueError("Invalid decisions structure")
+
+        for alert in decisions_data:
+            if not isinstance(alert, dict):
+                continue
+
+            for decision in alert.get("decisions") or []:
+                if not isinstance(decision, dict):
+                    continue
+
+                if decision.get("type") != "ban":
+                    continue
+
+                if str(decision.get("scope", "")).lower() != "ip":
+                    continue
+
+                value = decision.get("value")
+                if isinstance(value, str) and value.strip():
+                    active_bans[value.strip()].append(
+                        decision.get("duration", "Unknown")
+                    )
+
+    print("ATTACKER IP LIST")
+    print("=" * 90)
+
+    if not attackers:
+        print("No attacker IPs found.")
+        sys.exit(0)
+
+    ordered = sorted(
+        attackers.items(),
+        key=lambda pair: (-pair[1]["events"], -pair[1]["alerts"], pair[0])
+    )
+
+    for ip, item in ordered:
+        print()
+        print("IP Address       :", ip)
+        print("Alerts           :", item["alerts"])
+        print("Total Events     :", item["events"])
+
+        print("Country          :", ", ".join(sorted(item["countries"])) or "Unknown")
+
+        asn = ", ".join(sorted(item["as_numbers"])) or "Unknown"
+        print("ASN              :", asn)
+
+        organization = ", ".join(sorted(item["as_names"])) or "Unknown"
+        print("Organization     :", organization)
+
+        print("Attack Scenarios :", ", ".join(sorted(item["scenarios"])) or "Unknown")
+        print("Target Users     :", ", ".join(sorted(item["users"])) or "Unknown")
+
+        first = min(item["first_seen"]) if item["first_seen"] else "Unknown"
+        last = max(item["last_seen"]) if item["last_seen"] else "Unknown"
+
+        print("First Seen       :", first)
+        print("Last Seen        :", last)
+
+        if not decisions_available:
+            print("Ban Status       : UNKNOWN")
+            print("Remaining Time   : Unknown")
+        elif ip in active_bans:
+            print("Ban Status       : BANNED")
+            print("Remaining Time   :", ", ".join(active_bans[ip]))
+        else:
+            print("Ban Status       : NOT BANNED")
+            print("Remaining Time   : -")
+
+        print("-" * 90)
+
+    print()
+    print("Total Attacker IPs:", len(attackers))
+    print("Sort Order        : Total Events (Descending)")
+
+except Exception as error:
+    print("[ERROR] Unable to generate attacker report: {}".format(error))
+    sys.exit(1)
+PY
+    then
+        security_error "Failed to generate attacker IP report."
+        security_pause
+        return 1
+    fi
+
+    security_pause
+}
+
+# ------------------------------------------
 # Module Initialization
 # ------------------------------------------
 
@@ -218,4 +491,5 @@ security_init() {
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     security_overview
+    security_attacker_ip_list
 fi
