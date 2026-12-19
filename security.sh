@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 # CrowdSec Manager - Security Module
 
@@ -767,6 +766,7 @@ except Exception:
 
     if ! printf '%s' "$inspection_json" | python3 -c '
 import json
+import re
 import sys
 from datetime import datetime
 
@@ -822,6 +822,14 @@ def flatten_values(values):
 
 
 def format_timestamp(value):
+    """
+    Extract HH:MM:SS from CrowdSec timestamps.
+
+    Handles formats such as:
+    2026-12-18T21:16:39.687423+03:30
+    2026-12-18 21:16:39.687423 +0330 +0330
+    """
+
     if isinstance(value, list):
         value = next((v for v in value if v), None)
 
@@ -830,12 +838,23 @@ def format_timestamp(value):
 
     value = value.strip()
 
+    # Extract the time directly, ignoring duplicate timezone suffixes.
+    match = re.search(
+        r"(?:T|\s)(\d{2}:\d{2}:\d{2})(?:\.\d+)?",
+        value
+    )
+
+    if match:
+        return match.group(1)
+
+    # Fallback for timestamps that Python can parse.
     try:
-        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        normalized = value.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(normalized)
         return dt.strftime("%H:%M:%S")
 
     except (ValueError, TypeError):
-        return value
+        return "Unknown"
 
 
 def display(value):
@@ -921,7 +940,6 @@ try:
     ip = source.get("ip") or source.get("value")
     country = country_name(source.get("cn"))
     organization = source.get("as_name")
-
     scenario = attack_name(alert.get("scenario"))
 
     print()
@@ -963,8 +981,10 @@ try:
 
     users = flatten_values(user_values)
 
-    if users:
-        print("Target Users   :", ", ".join(users))
+    print(
+        "Target Users   :",
+        ", ".join(users) if users else "Unknown"
+    )
 
     # ----------------------------------
     # Event Details
