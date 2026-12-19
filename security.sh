@@ -2,8 +2,6 @@
 #!/usr/bin/env bash
 # CrowdSec Manager - Security Module
 
-set -uo pipefail
-
 # ------------------------------------------
 # Security Module Configuration
 # ------------------------------------------
@@ -55,19 +53,123 @@ security_check_dependencies() {
 }
 
 # ------------------------------------------
-# JSON Data Validation
+# Fetch CrowdSec Alerts
 # ------------------------------------------
 
-security_validate_json() {
-    python3 -c '
+security_fetch_alerts() {
+    local output
+
+    if ! output=$("$CSCLI" alerts list -o json 2>/dev/null); then
+        security_error "Unable to retrieve CrowdSec alerts."
+        return 1
+    fi
+
+    if ! printf '%s' "$output" | python3 -c '
 import json
 import sys
 
 try:
-    json.load(sys.stdin)
+    data = json.load(sys.stdin)
+
+    if isinstance(data, list):
+        alerts = data
+    elif isinstance(data, dict):
+        alerts = data.get("alerts", [])
+    else:
+        sys.exit(1)
+
+    if not isinstance(alerts, list):
+        sys.exit(1)
+
 except (json.JSONDecodeError, ValueError):
     sys.exit(1)
+' ; then
+        security_error "Invalid CrowdSec JSON response."
+        return 1
+    fi
+
+    SECURITY_ALERTS_JSON="$output"
+    return 0
+}
+
+# ------------------------------------------
+# Security Overview
+# ------------------------------------------
+
+security_overview() {
+    security_header
+
+    if ! security_check_dependencies; then
+        security_pause
+        return 1
+    fi
+
+    echo "Collecting security information..."
+    echo
+
+    if ! security_fetch_alerts; then
+        security_pause
+        return 1
+    fi
+
+    printf '%s' "$SECURITY_ALERTS_JSON" | python3 -c '
+import json
+import sys
+from collections import Counter
+
+data = json.load(sys.stdin)
+
+alerts = data if isinstance(data, list) else data.get("alerts", [])
+
+unique_ips = set()
+total_events = 0
+scenarios = Counter()
+countries = Counter()
+
+for alert in alerts:
+    source = alert.get("source") or {}
+
+    ip = source.get("ip") or source.get("value")
+    if ip:
+        unique_ips.add(ip)
+
+    total_events += alert.get("events_count") or 0
+
+    scenario = alert.get("scenario") or "Unknown"
+    scenarios[scenario] += 1
+
+    country = source.get("cn")
+    if country:
+        countries[country] += 1
+
+print("SECURITY OVERVIEW")
+print("----------------------------------------")
+print("Total Alerts       :", len(alerts))
+print("Unique Attacker IPs:", len(unique_ips))
+print("Total Events       :", total_events)
+
+print()
+print("ATTACK SCENARIOS")
+print("----------------------------------------")
+
+if scenarios:
+    for name, count in scenarios.most_common():
+        print("{:<35} {}".format(name, count))
+else:
+    print("No attack scenarios found.")
+
+print()
+print("TOP ATTACKING COUNTRIES")
+print("----------------------------------------")
+
+if countries:
+    for country, count in countries.most_common(5):
+        print("{:<10} {}".format(country, count))
+else:
+    print("No country information available.")
 '
+
+    security_pause
 }
 
 # ------------------------------------------
@@ -75,6 +177,5 @@ except (json.JSONDecodeError, ValueError):
 # ------------------------------------------
 
 security_init() {
-    security_check_dependencies || return 1
-    return 0
+    security_check_dependencies
 }
