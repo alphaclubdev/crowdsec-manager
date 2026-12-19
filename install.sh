@@ -9,7 +9,11 @@ set -Eeuo pipefail
 REPO="alphaclubdev/crowdsec-manager"
 BRANCH="main"
 
-MANAGER_PATH="/usr/local/bin/csm"
+INSTALL_DIR="/usr/local/lib/crowdsec-manager"
+MANAGER_PATH="$INSTALL_DIR/manager.sh"
+SECURITY_PATH="$INSTALL_DIR/security.sh"
+COMMAND_PATH="/usr/local/bin/csm"
+
 ACQUISITION_DIR="/etc/crowdsec/acquis.d"
 SSH_ACQUISITION="$ACQUISITION_DIR/sshd.yaml"
 
@@ -146,20 +150,51 @@ systemctl enable --now crowdsec-firewall-bouncer
 echo
 echo "[6/6] Installing CrowdSec Manager..."
 
-TMP_FILE=$(mktemp)
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
 
-trap 'rm -f "$TMP_FILE"' EXIT
+# Download both required files.
 
 curl -fsSL \
     "https://raw.githubusercontent.com/$REPO/$BRANCH/manager.sh" \
-    -o "$TMP_FILE"
+    -o "$TMP_DIR/manager.sh"
 
-if [[ ! -s "$TMP_FILE" ]]; then
-    echo "Error: Failed to download manager.sh."
+curl -fsSL \
+    "https://raw.githubusercontent.com/$REPO/$BRANCH/security.sh" \
+    -o "$TMP_DIR/security.sh"
+
+# Validate downloaded files.
+
+if [[ ! -s "$TMP_DIR/manager.sh" || ! -s "$TMP_DIR/security.sh" ]]; then
+    echo "Error: Failed to download required manager files."
     exit 1
 fi
 
-install -m 755 "$TMP_FILE" "$MANAGER_PATH"
+if ! bash -n "$TMP_DIR/manager.sh"; then
+    echo "Error: manager.sh contains a Bash syntax error."
+    exit 1
+fi
+
+if ! bash -n "$TMP_DIR/security.sh"; then
+    echo "Error: security.sh contains a Bash syntax error."
+    exit 1
+fi
+
+# Install both files in the same directory.
+
+install -d -m 755 "$INSTALL_DIR"
+
+install -m 755 "$TMP_DIR/manager.sh" "$MANAGER_PATH"
+install -m 644 "$TMP_DIR/security.sh" "$SECURITY_PATH"
+
+# Create the command launcher.
+
+cat > "$TMP_DIR/csm" <<'EOF'
+#!/usr/bin/env bash
+exec /usr/local/lib/crowdsec-manager/manager.sh "$@"
+EOF
+
+install -m 755 "$TMP_DIR/csm" "$COMMAND_PATH"
 
 # -----------------------------------
 # Installation summary
@@ -187,6 +222,10 @@ echo "Manager command:"
 echo "csm"
 
 echo
+echo "Installation directory:"
+echo "$INSTALL_DIR"
+
+echo
 echo "Check log acquisition using:"
 echo "cscli metrics show acquisition"
 
@@ -194,4 +233,3 @@ echo
 echo "========================================"
 echo "       Thank you for using CSM"
 echo "========================================"
-echo
