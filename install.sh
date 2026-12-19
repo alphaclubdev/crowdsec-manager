@@ -48,7 +48,7 @@ if [[ "${VERSION_ID:-}" != "22.04" && "${VERSION_ID:-}" != "24.04" ]]; then
 fi
 
 # -----------------------------------
-# Installer header
+# Pre-installation validation
 # -----------------------------------
 
 echo
@@ -57,10 +57,45 @@ echo "       CROWDSEC MANAGER INSTALLER"
 echo "========================================"
 echo
 
+echo "Preparing CrowdSec Manager files..."
+
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# Download required manager files before system changes.
+
+curl -fsSL \
+    "https://raw.githubusercontent.com/$REPO/$BRANCH/manager.sh" \
+    -o "$TMP_DIR/manager.sh"
+
+curl -fsSL \
+    "https://raw.githubusercontent.com/$REPO/$BRANCH/security.sh" \
+    -o "$TMP_DIR/security.sh"
+
+# Validate downloaded files.
+
+if [[ ! -s "$TMP_DIR/manager.sh" || ! -s "$TMP_DIR/security.sh" ]]; then
+    echo "Error: Failed to download required manager files."
+    exit 1
+fi
+
+if ! bash -n "$TMP_DIR/manager.sh"; then
+    echo "Error: manager.sh contains a Bash syntax error."
+    exit 1
+fi
+
+if ! bash -n "$TMP_DIR/security.sh"; then
+    echo "Error: security.sh contains a Bash syntax error."
+    exit 1
+fi
+
+echo "Manager files downloaded and validated successfully."
+
 # -----------------------------------
 # Step 1: Install dependencies
 # -----------------------------------
 
+echo
 echo "[1/6] Installing required packages..."
 
 export DEBIAN_FRONTEND=noninteractive
@@ -104,10 +139,12 @@ cscli collections install crowdsecurity/sshd
 mkdir -p "$ACQUISITION_DIR"
 
 # Configure SSH log acquisition only if needed.
+
 if [[ -f /var/log/auth.log ]]; then
 
     if [[ -f "$SSH_ACQUISITION" ]]; then
         echo "Existing SSH acquisition configuration found."
+
     elif grep -RqsF "/var/log/auth.log" \
         /etc/crowdsec/acquis.yaml \
         "$ACQUISITION_DIR" 2>/dev/null; then
@@ -137,9 +174,27 @@ fi
 echo
 echo "[5/6] Enabling CrowdSec services..."
 
+# Check whether CrowdSec is already running.
+
+CROWDSEC_WAS_ACTIVE=false
+
+if systemctl is-active --quiet crowdsec; then
+    CROWDSEC_WAS_ACTIVE=true
+fi
+
+# Enable and start CrowdSec.
+
 systemctl enable --now crowdsec
 
-systemctl restart crowdsec
+# Restart only if CrowdSec was already active.
+# A newly started service loads its configuration automatically.
+
+if [[ "$CROWDSEC_WAS_ACTIVE" == true ]]; then
+    echo "Reloading CrowdSec with updated configuration..."
+    systemctl restart crowdsec
+fi
+
+# Enable and start Firewall Bouncer.
 
 systemctl enable --now crowdsec-firewall-bouncer
 
@@ -149,36 +204,6 @@ systemctl enable --now crowdsec-firewall-bouncer
 
 echo
 echo "[6/6] Installing CrowdSec Manager..."
-
-TMP_DIR=$(mktemp -d)
-trap 'rm -rf "$TMP_DIR"' EXIT
-
-# Download both required files.
-
-curl -fsSL \
-    "https://raw.githubusercontent.com/$REPO/$BRANCH/manager.sh" \
-    -o "$TMP_DIR/manager.sh"
-
-curl -fsSL \
-    "https://raw.githubusercontent.com/$REPO/$BRANCH/security.sh" \
-    -o "$TMP_DIR/security.sh"
-
-# Validate downloaded files.
-
-if [[ ! -s "$TMP_DIR/manager.sh" || ! -s "$TMP_DIR/security.sh" ]]; then
-    echo "Error: Failed to download required manager files."
-    exit 1
-fi
-
-if ! bash -n "$TMP_DIR/manager.sh"; then
-    echo "Error: manager.sh contains a Bash syntax error."
-    exit 1
-fi
-
-if ! bash -n "$TMP_DIR/security.sh"; then
-    echo "Error: security.sh contains a Bash syntax error."
-    exit 1
-fi
 
 # Install both files in the same directory.
 
@@ -215,7 +240,18 @@ systemctl is-active crowdsec-firewall-bouncer || true
 
 echo
 echo "Installed SSH collection:"
-cscli collections list | grep -F "crowdsecurity/sshd" || true
+
+if COLLECTION_OUTPUT=$(cscli collections list); then
+
+    if grep -Fq "crowdsecurity/sshd" <<< "$COLLECTION_OUTPUT"; then
+        grep -F "crowdsecurity/sshd" <<< "$COLLECTION_OUTPUT"
+    else
+        echo "WARNING: crowdsecurity/sshd was not found."
+    fi
+
+else
+    echo "ERROR: Failed to retrieve installed collections."
+fi
 
 echo
 echo "Manager command:"
