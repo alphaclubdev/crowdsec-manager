@@ -9,7 +9,7 @@ set -uo pipefail
 VERSION="1.0.0-beta.1"
 
 # -----------------------------------
-# Root and dependency checks
+# Root and Dependency Checks
 # -----------------------------------
 
 if [[ $EUID -ne 0 ]]; then
@@ -32,6 +32,25 @@ if ! cscli lapi status >/dev/null 2>&1; then
 fi
 
 # -----------------------------------
+# Load Security Module
+# -----------------------------------
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+SECURITY_MODULE="$SCRIPT_DIR/security.sh"
+
+if [[ ! -f "$SECURITY_MODULE" ]]; then
+    echo "Error: Security module not found:"
+    echo "$SECURITY_MODULE"
+    exit 1
+fi
+
+if ! source "$SECURITY_MODULE"; then
+    echo "Error: Failed to load Security module."
+    exit 1
+fi
+
+# -----------------------------------
 # Colors
 # -----------------------------------
 
@@ -50,7 +69,7 @@ else
 fi
 
 # -----------------------------------
-# Helper functions
+# Helper Functions
 # -----------------------------------
 
 pause() {
@@ -66,6 +85,17 @@ header() {
     echo "             CROWDSEC MANAGER"
     echo "=========================================="
     echo -e "${NC}"
+}
+
+submenu_header() {
+    local title="$1"
+
+    clear 2>/dev/null || true
+
+    echo "=========================================="
+    echo "             $title"
+    echo "=========================================="
+    echo
 }
 
 success() {
@@ -116,64 +146,37 @@ validate_duration() {
 }
 
 # -----------------------------------
-# 1. Service Status
+# IP & Protection Management
 # -----------------------------------
 
-service_status() {
-    header
-
-    echo "SERVICE STATUS"
-    echo "------------------------------------------"
-
-    show_service crowdsec
-    show_service crowdsec-firewall-bouncer
-
-    echo
-    echo "CrowdSec service details:"
-    systemctl status crowdsec --no-pager || true
-
-    pause
-}
-
-# -----------------------------------
-# 2. List Banned IPs
-# -----------------------------------
+# List Banned IPs
 
 list_decisions() {
-    header
-
-    echo "ACTIVE DECISIONS"
-    echo "------------------------------------------"
+    submenu_header "ACTIVE DECISIONS"
 
     cscli decisions list || error "Unable to retrieve decisions."
 
     pause
 }
 
-# -----------------------------------
-# 3. View Security Alerts
-# -----------------------------------
+# View Security Alerts
 
 view_alerts() {
-    header
-
-    echo "SECURITY ALERTS"
-    echo "------------------------------------------"
+    submenu_header "SECURITY ALERTS"
 
     cscli alerts list || error "Unable to retrieve alerts."
 
     pause
 }
 
-# -----------------------------------
-# 4. Ban an IP
-# -----------------------------------
+# Ban an IP
 
 ban_ip() {
-    header
+    submenu_header "MANUAL IP BAN"
 
-    echo "MANUAL IP BAN"
-    echo "------------------------------------------"
+    local ip
+    local duration
+    local confirm
 
     read -r -p "Enter IP address: " ip || exit 0
 
@@ -218,15 +221,13 @@ ban_ip() {
     pause
 }
 
-# -----------------------------------
-# 5. Unban an IP
-# -----------------------------------
+# Unban an IP
 
 unban_ip() {
-    header
+    submenu_header "REMOVE IP BAN"
 
-    echo "REMOVE IP BAN"
-    echo "------------------------------------------"
+    local ip
+    local confirm
 
     read -r -p "Enter IP address: " ip || exit 0
 
@@ -257,15 +258,10 @@ unban_ip() {
     pause
 }
 
-# -----------------------------------
-# 6. Bouncer Status
-# -----------------------------------
+# Bouncer Status
 
 bouncer_status() {
-    header
-
-    echo "FIREWALL BOUNCER STATUS"
-    echo "------------------------------------------"
+    submenu_header "FIREWALL BOUNCER STATUS"
 
     show_service crowdsec-firewall-bouncer
 
@@ -277,16 +273,31 @@ bouncer_status() {
 }
 
 # -----------------------------------
-# 7. SSH Protection Status
+# System Monitoring
 # -----------------------------------
 
-ssh_status() {
-    header
+# Service Status
 
-    echo "SSH PROTECTION STATUS"
-    echo "------------------------------------------"
+service_status() {
+    submenu_header "SERVICE STATUS"
+
+    show_service crowdsec
+    show_service crowdsec-firewall-bouncer
+
+    echo
+    echo "CrowdSec service details:"
+    systemctl status crowdsec --no-pager || true
+
+    pause
+}
+
+# SSH Protection Status
+
+ssh_status() {
+    submenu_header "SSH PROTECTION STATUS"
 
     echo "Installed SSH Collection:"
+
     if cscli collections list | grep -Fq "crowdsecurity/sshd"; then
         success "crowdsecurity/sshd is installed."
     else
@@ -298,9 +309,11 @@ ssh_status() {
 
     if [[ -f /etc/crowdsec/acquis.d/sshd.yaml ]]; then
         echo "Found: /etc/crowdsec/acquis.d/sshd.yaml"
+
     elif grep -RqsF "/var/log/auth.log" \
         /etc/crowdsec/acquis.yaml \
         /etc/crowdsec/acquis.d 2>/dev/null; then
+
         echo "An auth.log acquisition entry was found."
     else
         warning "No auth.log acquisition entry was found."
@@ -317,15 +330,25 @@ ssh_status() {
     pause
 }
 
+# View CrowdSec Logs
+
+view_logs() {
+    submenu_header "CROWDSEC LOGS"
+
+    journalctl -u crowdsec -n 50 --no-pager || \
+        error "Unable to retrieve CrowdSec logs."
+
+    pause
+}
+
 # -----------------------------------
-# 8. Update CrowdSec Hub Index
+# CrowdSec Maintenance
 # -----------------------------------
+
+# Update CrowdSec Hub Index
 
 update_hub() {
-    header
-
-    echo "UPDATE CROWDSEC HUB INDEX"
-    echo "------------------------------------------"
+    submenu_header "UPDATE CROWDSEC HUB INDEX"
 
     if cscli hub update; then
         success "CrowdSec Hub index updated."
@@ -336,15 +359,10 @@ update_hub() {
     pause
 }
 
-# -----------------------------------
-# 9. Restart CrowdSec
-# -----------------------------------
+# Restart CrowdSec
 
 restart_crowdsec() {
-    header
-
-    echo "RESTART CROWDSEC"
-    echo "------------------------------------------"
+    submenu_header "RESTART CROWDSEC"
 
     if systemctl restart crowdsec; then
         success "CrowdSec restarted."
@@ -355,15 +373,10 @@ restart_crowdsec() {
     pause
 }
 
-# -----------------------------------
-# 10. Restart Firewall Bouncer
-# -----------------------------------
+# Restart Firewall Bouncer
 
 restart_bouncer() {
-    header
-
-    echo "RESTART FIREWALL BOUNCER"
-    echo "------------------------------------------"
+    submenu_header "RESTART FIREWALL BOUNCER"
 
     if systemctl restart crowdsec-firewall-bouncer; then
         success "Firewall Bouncer restarted."
@@ -375,20 +388,204 @@ restart_bouncer() {
 }
 
 # -----------------------------------
-# 11. View CrowdSec Logs
+# Settings & Information
 # -----------------------------------
 
-view_logs() {
-    header
+settings_information() {
+    while true; do
 
-    echo "CROWDSEC LOGS"
-    echo "------------------------------------------"
+        submenu_header "SETTINGS & INFORMATION"
 
-    journalctl -u crowdsec -n 50 --no-pager || \
-        error "Unable to retrieve CrowdSec logs."
+        echo "Version: $VERSION"
+        echo
+        echo "CrowdSec Manager"
+        echo "GitHub: https://github.com/alphaclubdev/crowdsec-manager"
+        echo
+        echo "Loaded Modules:"
+        echo "Security Reports: Available"
+        echo
 
-    pause
+        echo "Dependencies:"
+        for cmd in cscli systemctl python3; do
+            if command -v "$cmd" >/dev/null 2>&1; then
+                echo "  $cmd: Available"
+            else
+                echo "  $cmd: Missing"
+            fi
+        done
+
+        echo
+        echo "  0) Back to Main Menu"
+        echo
+        echo "------------------------------------------"
+
+        local choice
+        read -r -p "Select an option: " choice || exit 0
+
+        case "$choice" in
+            0) return ;;
+            *)
+                error "Invalid option."
+                pause
+                ;;
+        esac
+
+    done
 }
+
+# -----------------------------------
+# 1. Security Reports Menu
+# -----------------------------------
+
+security_reports_menu() {
+    while true; do
+
+        submenu_header "SECURITY REPORTS"
+
+        echo " 1) Security Overview"
+        echo " 2) Attacker IP List"
+        echo " 3) Detailed Alert Inspection"
+        echo
+        echo " 0) Back to Main Menu"
+        echo
+        echo "------------------------------------------"
+
+        local choice
+        read -r -p "Select an option: " choice || exit 0
+
+        case "$choice" in
+            1)
+                security_overview
+                ;;
+            2)
+                security_attacker_ip_list
+                ;;
+            3)
+                security_alert_inspection
+                ;;
+            0)
+                return
+                ;;
+            *)
+                error "Invalid option."
+                pause
+                ;;
+        esac
+
+    done
+}
+
+# -----------------------------------
+# 2. IP & Protection Management Menu
+# -----------------------------------
+
+protection_menu() {
+    while true; do
+
+        submenu_header "IP & PROTECTION MANAGEMENT"
+
+        echo " 1) List Banned IPs"
+        echo " 2) View Security Alerts"
+        echo " 3) Ban an IP"
+        echo " 4) Unban an IP"
+        echo " 5) Bouncer Status"
+        echo
+        echo " 0) Back to Main Menu"
+        echo
+        echo "------------------------------------------"
+
+        local choice
+        read -r -p "Select an option: " choice || exit 0
+
+        case "$choice" in
+            1) list_decisions ;;
+            2) view_alerts ;;
+            3) ban_ip ;;
+            4) unban_ip ;;
+            5) bouncer_status ;;
+            0) return ;;
+            *)
+                error "Invalid option."
+                pause
+                ;;
+        esac
+
+    done
+}
+
+# -----------------------------------
+# 3. System Monitoring Menu
+# -----------------------------------
+
+system_monitoring_menu() {
+    while true; do
+
+        submenu_header "SYSTEM MONITORING"
+
+        echo " 1) Service Status"
+        echo " 2) SSH Protection Status"
+        echo " 3) View CrowdSec Logs"
+        echo
+        echo " 0) Back to Main Menu"
+        echo
+        echo "------------------------------------------"
+
+        local choice
+        read -r -p "Select an option: " choice || exit 0
+
+        case "$choice" in
+            1) service_status ;;
+            2) ssh_status ;;
+            3) view_logs ;;
+            0) return ;;
+            *)
+                error "Invalid option."
+                pause
+                ;;
+        esac
+
+    done
+}
+
+# -----------------------------------
+# 4. CrowdSec Maintenance Menu
+# -----------------------------------
+
+maintenance_menu() {
+    while true; do
+
+        submenu_header "CROWDSEC MAINTENANCE"
+
+        echo " 1) Update CrowdSec Hub Index"
+        echo " 2) Restart CrowdSec"
+        echo " 3) Restart Firewall Bouncer"
+        echo
+        echo " 0) Back to Main Menu"
+        echo
+        echo "------------------------------------------"
+
+        local choice
+        read -r -p "Select an option: " choice || exit 0
+
+        case "$choice" in
+            1) update_hub ;;
+            2) restart_crowdsec ;;
+            3) restart_bouncer ;;
+            0) return ;;
+            *)
+                error "Invalid option."
+                pause
+                ;;
+        esac
+
+    done
+}
+
+# -----------------------------------
+# 5. Settings & Information Menu
+# -----------------------------------
+
+# Implemented by settings_information()
 
 # -----------------------------------
 # Main Menu
@@ -400,17 +597,11 @@ while true; do
 
     echo " Version: $VERSION"
     echo
-    echo " 1) Service Status"
-    echo " 2) List Banned IPs"
-    echo " 3) View Security Alerts"
-    echo " 4) Ban an IP"
-    echo " 5) Unban an IP"
-    echo " 6) Bouncer Status"
-    echo " 7) SSH Protection Status"
-    echo " 8) Update CrowdSec Hub Index"
-    echo " 9) Restart CrowdSec"
-    echo "10) Restart Firewall Bouncer"
-    echo "11) View CrowdSec Logs"
+    echo " 1) Security Reports"
+    echo " 2) IP & Protection Management"
+    echo " 3) System Monitoring"
+    echo " 4) CrowdSec Maintenance"
+    echo " 5) Settings & Information"
     echo
     echo " 0) Exit"
     echo
@@ -419,17 +610,11 @@ while true; do
     read -r -p "Select an option: " choice || exit 0
 
     case "$choice" in
-        1) service_status ;;
-        2) list_decisions ;;
-        3) view_alerts ;;
-        4) ban_ip ;;
-        5) unban_ip ;;
-        6) bouncer_status ;;
-        7) ssh_status ;;
-        8) update_hub ;;
-        9) restart_crowdsec ;;
-        10) restart_bouncer ;;
-        11) view_logs ;;
+        1) security_reports_menu ;;
+        2) protection_menu ;;
+        3) system_monitoring_menu ;;
+        4) maintenance_menu ;;
+        5) settings_information ;;
         0)
             echo "Goodbye!"
             exit 0
