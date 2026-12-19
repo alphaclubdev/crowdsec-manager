@@ -154,7 +154,16 @@ validate_duration() {
 list_decisions() {
     submenu_header "ACTIVE DECISIONS"
 
-    cscli decisions list || error "Unable to retrieve decisions."
+    local output
+    local exit_code
+
+    if output=$(cscli decisions list 2>&1); then
+        echo "$output"
+    else
+        exit_code=$?
+        error "Unable to retrieve decisions (exit code: $exit_code)."
+        echo "$output"
+    fi
 
     pause
 }
@@ -164,7 +173,16 @@ list_decisions() {
 view_alerts() {
     submenu_header "SECURITY ALERTS"
 
-    cscli alerts list || error "Unable to retrieve alerts."
+    local output
+    local exit_code
+
+    if output=$(cscli alerts list 2>&1); then
+        echo "$output"
+    else
+        exit_code=$?
+        error "Unable to retrieve alerts (exit code: $exit_code)."
+        echo "$output"
+    fi
 
     pause
 }
